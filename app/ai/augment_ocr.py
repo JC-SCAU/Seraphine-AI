@@ -95,12 +95,21 @@ def capture_game_png():
     if len(windows) != 1:
         return None
     hwnd = windows[0]
+    if win32gui.GetForegroundWindow() != hwnd:
+        return None
     x, y = win32gui.ClientToScreen(hwnd, (0, 0))
+    _, _, width, height = win32gui.GetClientRect(hwnd)
+    # On some graphics drivers a window grab returns the visible desktop pixels.
+    # Do not read a game region covered by another application or overlay window.
+    for rx, ry in ((.2, .3), (.5, .3), (.8, .3), (.2, .6), (.5, .6), (.8, .6)):
+        top_window = win32gui.WindowFromPoint((x + int(width * rx), y + int(height * ry)))
+        if top_window != hwnd and win32gui.GetAncestor(top_window, 2) != hwnd:
+            return None
     screen = QApplication.screenAt(QPoint(x + 20, y + 20))
     if screen is None:
         return None
     pixmap = screen.grabWindow(hwnd)
-    if pixmap.isNull():
+    if pixmap.isNull() or win32gui.GetForegroundWindow() != hwnd:
         return None
     if pixmap.width() > 1800:
         from PyQt5.QtCore import Qt

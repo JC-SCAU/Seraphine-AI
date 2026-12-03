@@ -3,9 +3,12 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
+from contextlib import ExitStack
+from unittest.mock import patch, MagicMock
+import os
 from app.ai.game_context import GameTracker, detect_mode
 from app.ai.guide import bundled_data, GuideService
-from app.ai.augment_ocr import extract_offers, OfferStabilizer
+from app.ai.augment_ocr import extract_offers, OfferStabilizer, capture_game_png
 from app.ai.reference_store import ReferenceStore
 from app.ai.guide_runtime import GuideRuntime
 
@@ -87,6 +90,29 @@ class ContextTests(unittest.TestCase):
 
 
 class OcrTests(unittest.TestCase):
+    @unittest.skipUnless(os.name == "nt", "Windows game capture guards")
+    def test_capture_stops_when_background_covered_or_focus_changes(self):
+        with ExitStack() as stack:
+            stack.enter_context(patch("win32gui.EnumWindows", side_effect=lambda callback, argument: callback(100, argument)))
+            stack.enter_context(patch("win32gui.IsWindowVisible", return_value=True))
+            stack.enter_context(patch("win32gui.IsIconic", return_value=False))
+            stack.enter_context(patch("win32gui.GetClientRect", return_value=(0, 0, 1200, 720)))
+            stack.enter_context(patch("win32gui.ClientToScreen", return_value=(0, 0)))
+            stack.enter_context(patch("win32process.GetWindowThreadProcessId", return_value=(1, 2)))
+            process = MagicMock(); process.name.return_value = "League of Legends.exe"
+            stack.enter_context(patch("psutil.Process", return_value=process))
+            foreground = stack.enter_context(patch("win32gui.GetForegroundWindow", return_value=999))
+            self.assertIsNone(capture_game_png())
+            foreground.return_value = 100
+            stack.enter_context(patch("win32gui.WindowFromPoint", return_value=999))
+            ancestor = stack.enter_context(patch("win32gui.GetAncestor", return_value=999))
+            self.assertIsNone(capture_game_png())
+            ancestor.return_value = 100
+            screen = MagicMock(); screen.grabWindow.return_value.isNull.return_value = False
+            stack.enter_context(patch("PyQt5.QtWidgets.QApplication.screenAt", return_value=screen))
+            foreground.side_effect = [100, 999]
+            self.assertIsNone(capture_game_png())
+
     def lines(self, names, horizontal=True):
         return [{"text": name, "rect": {"x": 150 + index * 350 if horizontal else 150,
                 "y": 300 if horizontal else 150 + index * 120, "width": 120, "height": 30}}
