@@ -20,7 +20,7 @@ class AugmentBuildRow(QWidget):
         self.title.setTextFormat(Qt.PlainText)
         self.title.setWordWrap(True)
         title.addWidget(self.title, 1)
-        self.select = TransparentPushButton('已选', self)
+        self.select = TransparentPushButton('标记已选', self)
         self.select.setToolTip('已经在游戏中拿到这个强化时，点此记录，出装建议会随之调整。')
         self.select.clicked.connect(lambda: self.selected.emit(self.augment_id))
         title.addWidget(self.select)

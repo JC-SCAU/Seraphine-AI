@@ -22,10 +22,13 @@ def affinity(augment, item, style):
     burn = bool(re.search('灼烧|持续伤害', text)) and 'SpellDamage' in tags and bool(re.search('灼烧|折磨|持续造成|每秒造成', description))
     match(burn, 18, '持续输出路线：补充装备的独立灼烧伤害，仍需满足装备触发条件')
     match(burn and item['id'] in ('6653', '773151'), 14, '伤害型技能可触发兰德里的灼烧，适合持续施法路线')
-    match(bool(re.search('普攻|攻击特效', text)) and 'OnHit' in tags, 10, '普攻触发路线：补充攻击特效')
+    match(bool(re.search('普攻|攻击特效', text)) and 'OnHit' in tags, 10, '强化涉及攻击特效，按实际效能与装备触发条件选择')
     match(bool(re.search('普攻|攻击速度|攻击距离', text)) and 'AttackSpeed' in tags, 8, '普攻路线：攻速增加安全输出机会')
     match(bool(re.search('冷却时间|技能急速', text)) and '召唤师技能' not in text and 'AbilityHaste' in tags,
           7, '技能循环路线：装备提供技能急速')
+    match(bool(re.search('造成技能伤害|技能.{0,12}(?:命中|发射)', text)) and 'AbilityHaste' in tags,
+          6, '技能触发路线：提高施法频率；强化有内置冷却时收益会受限')
+    match('魔法伤害' in text and 'MagicPenetration' in tags, 8, '强化含魔法伤害，法穿可应对魔抗；真实伤害不受此加成')
     match(bool(re.search('获得|增加|提升|提高|额外', text)) and '生命值' in text and 'Health' in tags,
           8, '生命值路线：生命装备配合承伤或生命相关收益')
     match('治疗' in text and style == 'support' and 'HealAndShieldPower' in tags, 10, '治疗路线：装备提供治疗与护盾强度')
