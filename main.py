@@ -52,10 +52,12 @@ def main():
 
     w = MainWindow()
     w.show()
-    if '--guide' in args:
-        QTimer.singleShot(400, lambda: w.checkAndSwitchTo(w.guideInterface))
-        if '--mayhem' in args:
-            QTimer.singleShot(450, w.guideInterface.load_mayhem_example)
+    QTimer.singleShot(400, lambda: w.checkAndSwitchTo(w.guideInterface))
+    if '--mayhem' in args:
+        QTimer.singleShot(450, w.guideInterface.load_mayhem_example)
+    if '--snapshot' in args and args.index('--snapshot') + 1 < len(args):
+        destination = args[args.index('--snapshot') + 1]
+        QTimer.singleShot(1800, lambda: w.grab().save(destination))
 
     eventLoop.run_until_complete(appCloseEvent.wait())
     eventLoop.close()

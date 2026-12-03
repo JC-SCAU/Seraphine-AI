@@ -28,3 +28,10 @@ jobs:
       - run: python scripts/smoke_guide_ui.py
         env:
           QT_QPA_PLATFORM: offscreen
+      - name: Check Windows Chinese OCR when available
+        run: |
+          python scripts/check_ocr.py
+          if ($LASTEXITCODE -eq 2) { Write-Output 'Chinese OCR/font not installed on this runner; matcher tests still ran.'; exit 0 }
+          exit $LASTEXITCODE
+        env:
+          PYTHONIOENCODING: utf-8

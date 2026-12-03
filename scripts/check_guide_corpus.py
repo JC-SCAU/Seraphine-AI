@@ -12,7 +12,7 @@ times = []
 cases = 0
 whitelist = {i["id"] for i in service.mayhem["items"]}
 for champion in service.champions.values():
-    for mode in ("sr", "mayhem", "mayhem_classic"):
+    for mode in ("sr", "aram", "mayhem", "mayhem_classic"):
         start = time.perf_counter()
         result = service.analyze(champion["key"], ["Soraka", "Ahri"], mode=mode)
         times.append((time.perf_counter() - start) * 1000)
@@ -21,13 +21,13 @@ for champion in service.champions.values():
         for item in result["items"]["candidates"]:
             assert item["maps"].get("11" if mode == "sr" else "12")
             assert not item.get("requiredChampion") or item["requiredChampion"] == champion["id"]
-            if mode != "sr":
+            if mode.startswith("mayhem"):
                 assert item["id"] in whitelist
         if result["augments"]:
             pool = "KIWI_JADE" if mode == "mayhem_classic" else "KIWI"
             assert all(pool in a["pools"] for a in result["augments"]["suggestions"])
         cases += 1
-report = {"cases": cases, "champions": len(service.champions), "modes": 3,
+report = {"cases": cases, "champions": len(service.champions), "modes": 4,
           "medianMs": round(statistics.median(times), 2),
           "p95Ms": round(sorted(times)[int(len(times) * .95)], 2),
           "snapshotBytes": sum(p.stat().st_size for p in DATA.glob("*.json")),

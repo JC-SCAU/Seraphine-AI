@@ -83,6 +83,7 @@ class MainWindow(FluentWindow):
         self.auxiliaryFuncInterface = AuxiliaryInterface(self)
         self.aiInterface = AiInterface(self)
         self.guideInterface = GuideInterface(self)
+        self.guideInterface.runtime.statisticsReady.connect(self.aiInterface.set_statistics_paths)
         self.settingInterface = SettingInterface(self)
 
         logger.critical("Seraphine interfaces initialized", TAG)
@@ -166,10 +167,10 @@ class MainWindow(FluentWindow):
         self.addSubInterface(
             self.auxiliaryFuncInterface, Icon.WRENCH,
             self.tr("Auxiliary Functions"), pos)
-        self.addSubInterface(self.aiInterface, Icon.TEAM, "AI 教练", pos)
-        self.addSubInterface(self.guideInterface, Icon.GAME, "本局攻略 / 海斗", pos)
+        self.addSubInterface(self.guideInterface, Icon.TEAM, "对局助手", pos)
 
         pos = NavigationItemPosition.BOTTOM
+        self.addSubInterface(self.aiInterface, Icon.DOCUMENT, "统计与复盘", pos)
 
         self.navigationInterface.addItem(
             routeKey='Opgg',
@@ -467,7 +468,7 @@ class MainWindow(FluentWindow):
             return
 
         await opgg.start()
-        self.checkAndSwitchTo(self.careerInterface)
+        self.checkAndSwitchTo(self.guideInterface)
         self.isClientProcessRunning = True
 
         await self.__changeCareerToCurrentSummoner()
@@ -727,6 +728,7 @@ class MainWindow(FluentWindow):
                     (True if 1 == msgBox.exec() else False))
 
         if not cfg.get(cfg.enableCloseToTray) or self.isTrayExit:
+            await self.guideInterface.runtime.close()
             self.__terminateListeners()
             self.opggWindow.close()
 
@@ -860,7 +862,7 @@ class MainWindow(FluentWindow):
     # 进入英雄选择界面时触发
     async def __onChampionSelectBegin(self):
         self.championSelection.reset()
-        self.checkAndSwitchTo(self.gameInfoInterface)
+        self.checkAndSwitchTo(self.guideInterface)
 
         cSession, gSession = await asyncio.gather(connector.getChampSelectSession(),
                                                   connector.getGameflowSession())
@@ -962,7 +964,7 @@ class MainWindow(FluentWindow):
                              sortAllySummonersByGameRole())
         await paintTeamColor()
 
-        self.checkAndSwitchTo(self.gameInfoInterface)
+        self.checkAndSwitchTo(self.guideInterface)
 
     async def __onGameEnd(self):
         if not cfg.get(cfg.enableReserveGameinfo):

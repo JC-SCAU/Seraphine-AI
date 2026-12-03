@@ -7,7 +7,7 @@ from PyQt5.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QLabel, QLineEdi
                              QTextEdit, QFileDialog, QCheckBox, QSpinBox)
 from qasync import asyncSlot
 
-from app.common.qfluentwidgets import PushButton, ComboBox
+from app.common.qfluentwidgets import PushButton, ComboBox, TitleLabel, BodyLabel, TextEdit
 from app.components.seraphine_interface import SeraphineInterface
 from app.common.signals import signalBus
 from app.lol.connector import connector
@@ -89,7 +89,7 @@ class AiInterface(SeraphineInterface):
         row.addWidget(self.model)
         row.addWidget(self.coach_button)
         layout.addLayout(row)
-        self.output = QTextEdit()
+        self.output = TextEdit()
         self.output.setReadOnly(True)
         self.output.setMinimumHeight(340)
         layout.addWidget(self.output)
@@ -113,6 +113,36 @@ class AiInterface(SeraphineInterface):
         for field in (self.ally, self.enemy, self.bans):
             field.textEdited.connect(self.manual_edit)
         self.role.currentIndexChanged.connect(self.invalidate)
+
+        # Player-facing review first. Import/debug controls live behind an optional expander.
+        self.takeWidget()
+        layout.removeWidget(self.output)
+        outer = QWidget()
+        outer_layout = QVBoxLayout(outer)
+        outer_layout.setContentsMargins(24, 24, 24, 24)
+        outer_layout.setSpacing(14)
+        outer_layout.addWidget(TitleLabel("统计与复盘", outer))
+        outer_layout.addWidget(BodyLabel("对局结束后查看最近一局的表现与改进建议。", outer))
+        outer_layout.addWidget(self.latest_button)
+        advanced_button = PushButton("高级选人分析", outer)
+        outer_layout.addWidget(advanced_button)
+        content.hide()
+        outer_layout.addWidget(content)
+        outer_layout.addWidget(self.output, 1)
+        advanced_button.clicked.connect(lambda: content.setVisible(content.isHidden()))
+        self.setWidget(outer)
+        current = self.service.cache / "current-patch.json"
+        full = self.service.cache / "30-days.json"
+        if current.exists() and full.exists():
+            self.set_statistics_paths([str(current), str(full)])
+
+    def set_statistics_paths(self, paths):
+        self.dataset, self.full_dataset = paths
+        self.demo = False
+        self.invalidate()
+        self.status.setText("统计资料已自动载入。")
+        if self.pending_session:
+            self.timer.start()
 
     def invalidate(self, *args):
         self.generation += 1

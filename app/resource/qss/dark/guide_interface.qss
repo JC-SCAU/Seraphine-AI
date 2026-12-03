@@ -1,0 +1,3 @@
+GuideInterface { border: none; background: transparent; }
+QWidget#guideContent { background: transparent; }
+QLabel { background: transparent; }

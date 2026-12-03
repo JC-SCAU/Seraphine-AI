@@ -28,7 +28,10 @@ def read_json(path):
 
 @lru_cache(maxsize=1)
 def bundled_data():
-    return {name: read_json(DATA / f"{name}.json") for name in ("champions", "items", "mayhem", "manifest")}
+    result = {name: read_json(DATA / f"{name}.json") for name in ("champions", "items", "mayhem", "manifest")}
+    if (DATA / "inventory.json").exists():
+        result["inventory"] = read_json(DATA / "inventory.json")
+    return result
 
 
 def tokens(text):
@@ -77,7 +80,7 @@ def component_credit(item_id, inventory, items):
 
 
 def item_family(item):
-    key = item["id"]
+    key = str(item.get("specialRecipe") or item["id"])
     if "Boots" in item["tags"]:
         return "boots"
     if key in ("3033", "3036", "6694"):
@@ -93,7 +96,7 @@ class GuideService:
     def __init__(self, data=None):
         self.data = data or bundled_data()
         self.champions = self.data["champions"]
-        self.items = self.data["items"]
+        self.items = {**self.data.get("inventory", {}), **self.data["items"]}
         self.mayhem = self.data["mayhem"]
         self.manifest = self.data["manifest"]
 
@@ -136,8 +139,12 @@ class GuideService:
     def threats(self, enemies):
         details = []
         for enemy in enemies:
-            text = enemy["passive"]["description"] + " ".join(s["description"] for s in enemy["spells"])
-            cc = [s for s in enemy["spells"] if re.search("眩晕|禁锢|魅惑|恐惧|嘲讽|压制|击飞", s["description"])]
+            text = enemy["passive"]["description"] + " ".join(s.get("mechanics") or s["description"] for s in enemy["spells"])
+            def controls_champions(spell):
+                mechanics = spell.get("mechanics") or spell["description"]
+                mechanics = re.sub(r"恐惧(?:附近的?|周围的?)?(?:敌方)?(?:小兵|野怪)", "", mechanics)
+                return re.search("眩晕|禁锢|魅惑|恐惧|嘲讽|压制|击飞", mechanics)
+            cc = [s for s in enemy["spells"] if controls_champions(s)]
             healing = bool(re.search(r"治疗|回复.{0,12}生命|生命偷取|吸血", text))
             shielding = "护盾" in text
             details.append({"champion": enemy, "damageType": damage_type(enemy), "cc": cc,
@@ -163,16 +170,18 @@ class GuideService:
             weights["HealAndShieldPower"] += 3
         results = []
         for item in self.items.values():
+            if item.get("purchasable") is False:
+                continue
             key, tags, stats = item["id"], set(item["tags"]), item["stats"]
             if key in owned or item_family(item) in current_families:
                 continue
-            if mode == "sr" and int(key) >= 100000:
+            if mode in ("sr", "aram") and int(key) >= 100000:
                 continue  # Map 11 alone also includes non-standard mode variants.
             if item.get("requiredChampion") and item["requiredChampion"] != champion["id"]:
                 continue
             if item.get("requiredAlly") or item["consumed"]:
                 continue
-            if mode != "sr" and key not in mayhem_ids:
+            if mode.startswith("mayhem") and key not in mayhem_ids:
                 continue
             if not item["maps"].get("11" if mode == "sr" else "12"):
                 continue
@@ -185,7 +194,8 @@ class GuideService:
                              and self.items[child]["cost"] >= 800 for child in item["from"]):
                 continue  # Upgraded boots have additional unlock conditions not present in this snapshot.
             # Compare completed, shop-eligible equipment rather than its components.
-            if not boots and any(self.items.get(child, {}).get("cost", 0) > item["cost"] for child in item["into"]):
+            if not boots and any(self.items.get(child, {}).get("purchasable") is not False and
+                                 self.items.get(child, {}).get("cost", 0) > item["cost"] for child in item["into"]):
                 continue
             if champion["stats"].get("mp", 0) == 0 and "Mana" in tags:
                 continue
@@ -222,12 +232,13 @@ class GuideService:
                 continue
             credit, components = component_credit(key, owned, self.items)
             remaining = max(0, item["cost"] - credit)
+            space_blocked = len(owned) >= 6 and not components
             reasons += situational
             if components:
                 reasons.append("利用已有组件：" + "、".join(self.items[k]["name"] for k in components))
             results.append({**item, "score": round(score, 1), "reasons": reasons,
                             "situational": bool(situational), "remainingCost": remaining,
-                            "affordable": remaining <= gold, "components": components,
+                            "affordable": remaining <= gold and not space_blocked, "spaceBlocked": space_blocked, "components": components,
                             "category": "boots" if boots else "completed"})
         results.sort(key=lambda item: (-item["score"], item["cost"], item["id"]))
         # Budget determines immediate purchase, not an unsupported increase in power score.
@@ -291,7 +302,13 @@ class GuideService:
 
     def phase_plan(self, champion, style, role, threats, mode):
         ranged = champion["stats"]["attackrange"] >= 400
-        if mode != "sr":
+        if mode == "aram":
+            return [
+                {"phase": "前期 · 清线与血量", "actions": ["先保证清线与血量，队友能够跟上时再换血。", "轮流使用血包，避免全队同时进入对方控制范围。"]},
+                {"phase": "中期 · 装备成形", "actions": ["围绕现有成装打团，处理兵线后再寻找开团机会。", "协调重伤与保护职责，输出优先选择安全目标。"]},
+                {"phase": "后期 · 团战与推进", "actions": ["先确认队友人数与兵线，避免逐个进入战场。", "赢团后优先推进建筑，不为无目标追击错过复活窗口。"]},
+            ]
+        if mode.startswith("mayhem"):
             return [
                 {"phase": "前期 · 首轮强化与第一件装备", "actions": [
                     "先确认已选海克斯的触发条件，再选相配的装备路线；不要为尚未拿到的海克斯提前买六神装。",
@@ -333,7 +350,7 @@ class GuideService:
 
     def analyze(self, champion, enemies=(), role=2, style="auto", mode="sr", owned=(), gold=3000,
                 level=11, offered=(), selected=()):
-        if mode not in ("sr", "mayhem", "mayhem_classic") or role not in range(5):
+        if mode not in ("sr", "aram", "mayhem", "mayhem_classic") or (role is not None and role not in range(5)):
             raise ValueError("不支持的模式或分路")
         if not 1 <= level <= 18 or not 0 <= gold <= 99999:
             raise ValueError("等级或金币超出范围")
@@ -347,10 +364,10 @@ class GuideService:
             raise ValueError("未知出装路线")
         owned_ids = self.resolve_items(owned)
         pool = "KIWI_JADE" if mode == "mayhem_classic" else "KIWI"
-        if mode == "sr" and (offered or selected):
+        if not mode.startswith("mayhem") and (offered or selected):
             raise ValueError("召唤师峡谷不使用海斗海克斯")
-        offers = self.augments(offered, pool) if mode != "sr" else []
-        chosen = self.augments(selected, pool) if mode != "sr" else []
+        offers = self.augments(offered, pool) if mode.startswith("mayhem") else []
+        chosen = self.augments(selected, pool) if mode.startswith("mayhem") else []
         if len(offers) > 4:
             raise ValueError("最多比较四个实际待选海克斯")
         if len(chosen) > 6:
@@ -360,7 +377,7 @@ class GuideService:
                 "level": level, "gold": gold, "manifest": self.manifest,
                 "items": self.rank_items(own, style, threats, mode, owned_ids, gold, level, chosen),
                 "phases": self.phase_plan(own, style, role, threats, mode),
-                "augments": self.rank_augments(own, style, offers, chosen, pool) if mode != "sr" else None,
+                "augments": self.rank_augments(own, style, offers, chosen, pool) if mode.startswith("mayhem") else None,
                 "limitations": ["这是公开资料与可解释规则建议，不是训练模型或经过胜率验证的最优解。",
                     "未读取游戏内实时抗性、经济和敌方出装；请按实际情况选择路线和预算。",
                     "官方静态对线提示可能滞后；当前客户端技能与商店优先。海克斯数值与资格以实际卡片为准。"]}

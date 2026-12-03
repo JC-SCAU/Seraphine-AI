@@ -50,6 +50,17 @@ class GuideTests(unittest.TestCase):
         self.assertFalse(any("FlatMagicDamageMod" in item["stats"] for item in adc["items"]["candidates"]))
         self.assertTrue(all(item["maps"]["11"] for item in adc["items"]["candidates"]))
 
+    def test_full_inventory_not_claimed_immediately_purchasable(self):
+        r = self.service.analyze("Jinx", owned=["3006", "3031", "3046", "3072", "3036", "6672"], gold=20000)
+        self.assertFalse(r["items"]["buyNow"])
+        self.assertTrue(all(item["spaceBlocked"] for item in r["items"]["candidates"]))
+
+    def test_minion_fear_not_presented_as_champion_control(self):
+        r = self.service.analyze("Brand", ["Aatrox"])
+        keys = [s["key"] for s in r["enemies"][0]["cc"]]
+        self.assertIn("Q", keys)
+        self.assertNotIn("R", keys)
+
     def test_real_augment_offers_only_and_champion_combo_beats_popularity(self):
         offered = ["infernal_conduit", "jeweled_gauntlet", "scoped_weapons"]
         r = self.service.analyze("Brand", mode="mayhem", offered=offered)

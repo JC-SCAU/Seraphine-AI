@@ -26,3 +26,11 @@ Game-reference assets are separately attributed, not relicensed as GPL:
 No aramhex-data (CC BY-NC) dataset, Arena-only augment descriptions, third-party guide prose or model weights are bundled. app/ai/guide.py and guide_render.py are original local rules and presentation code; their scores are not measured win rates.
 
 Seraphine AI is not endorsed by Riot Games and does not reflect the views or opinions of Riot Games or anyone officially involved in producing or managing Riot Games properties. Riot Games and all associated properties are trademarks or registered trademarks of Riot Games, Inc.
+
+## Automatic local context (v0.3)
+
+Mode/position and roster collection uses the existing authenticated LCU connection. In-game gold, level, inventory and time use Riot's documented loopback Live Client Data API: https://developer.riotgames.com/docs/lol#live-client-data-api . The queue-2400 mapping is published at https://static.developer.riotgames.com/docs/lol/queues.json . These APIs may change between client releases.
+
+The optional card reader uses Windows.Media.Ocr (an installed Windows system component) and only captures the visible League of Legends game-process window. It sends no image to a remote provider and bundles no OCR model or third-party OCR code. Temporary input images are removed after local recognition. The card-layout matcher and temporal confirmation logic are original GPLv3 code.
+
+Original API tooltip text was additionally normalized into mechanics-only reference fields for control detection; unresolved values remain explicit placeholders. A non-purchasable inventory index recognizes transformed/earned equipment without recommending it as a direct shop purchase. Reference refresh never changes the copyright or attribution of the underlying data.
