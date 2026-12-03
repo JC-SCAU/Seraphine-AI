@@ -1,0 +1,10 @@
+{
+  "name": "seraphine-ai-bridge",
+  "private": true,
+  "version": "0.1.0",
+  "scripts": {
+    "build": "esbuild integration/draftgap.ts --bundle --platform=node --format=cjs --target=node20 --outfile=integration/dist/draftgap.cjs --legal-comments=inline",
+    "test": "node --test tests/bridge.test.cjs"
+  },
+  "devDependencies": {"esbuild": "0.25.12"}
+}

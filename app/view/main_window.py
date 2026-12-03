@@ -25,6 +25,7 @@ from app.view.career_interface import CareerInterface
 from app.view.search_interface import SearchInterface
 from app.view.game_info_interface import GameInfoInterface
 from app.view.auxiliary_interface import AuxiliaryInterface
+from app.view.ai_interface import AiInterface
 from app.view.opgg_window import OpggWindow
 from app.common.util import (github, getLolClientPid, getTasklistPath,
                              getLolClientPidSlowly, getLoLPathByRegistry)
@@ -79,6 +80,7 @@ class MainWindow(FluentWindow):
         self.searchInterface = SearchInterface(self)
         self.gameInfoInterface = GameInfoInterface(self)
         self.auxiliaryFuncInterface = AuxiliaryInterface(self)
+        self.aiInterface = AiInterface(self)
         self.settingInterface = SettingInterface(self)
 
         logger.critical("Seraphine interfaces initialized", TAG)
@@ -162,6 +164,7 @@ class MainWindow(FluentWindow):
         self.addSubInterface(
             self.auxiliaryFuncInterface, Icon.WRENCH,
             self.tr("Auxiliary Functions"), pos)
+        self.addSubInterface(self.aiInterface, Icon.TEAM, "AI 教练", pos)
 
         pos = NavigationItemPosition.BOTTOM
 
@@ -326,33 +329,12 @@ class MainWindow(FluentWindow):
             self.activateWindow()
 
     def checkUpdate(self):
-        if not cfg.get(cfg.enableCheckUpdate):
-            return
-
-        try:
-            releasesInfo = github.checkUpdate()
-        except:
-            self.checkUpdateFailed.emit()
-            return
-
-        if releasesInfo:
-            self.showUpdateMessageBox.emit(releasesInfo)
+        # Upstream installers would overwrite this fork and remove the AI integration.
+        return
 
     def checkNotice(self, triggerByUser):
-        try:
-            noticeInfo = github.getNotice()
-            sha = noticeInfo['sha']
-            content = noticeInfo['content']
-        except:
-            self.fetchNoticeFailed.emit()
-            return
-
-        # 如果是开启软件时，并且该公告曾经已经展示过，就直接 return 了
-        if not triggerByUser and sha == cfg.get(cfg.lastNoticeSha):
-            return
-
-        cfg.set(cfg.lastNoticeSha, sha)
-        self.showNoticeMessageBox.emit(content)
+        if triggerByUser:
+            self.showNoticeMessageBox.emit("Seraphine AI：本分支更新请查看仓库 Releases。上游自动更新已关闭，以保留 AI 功能。")
 
     def __onCheckUpdateFailed(self):
         InfoBar.warning(

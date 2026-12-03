@@ -1,0 +1,2227 @@
+{
+  "version": "5",
+  "date": "SYNTHETIC-DEMO-NOT-LIVE",
+  "championData": {
+    "266": {
+      "id": "Aatrox",
+      "key": "266",
+      "name": "Aatrox",
+      "i18n": {
+        "zh_CN": {
+          "name": "亚托克斯"
+        }
+      },
+      "statsByRole": {
+        "0": {
+          "games": 1000,
+          "wins": 470,
+          "damageProfile": {
+            "magic": 50,
+            "physical": 350,
+            "true": 20
+          },
+          "matchup": {
+            "0": {},
+            "1": {},
+            "2": {},
+            "3": {},
+            "4": {}
+          },
+          "synergy": {
+            "0": {},
+            "1": {},
+            "2": {},
+            "3": {},
+            "4": {}
+          },
+          "statsByTime": [
+            {
+              "games": 100,
+              "wins": 45
+            },
+            {
+              "games": 100,
+              "wins": 46
+            },
+            {
+              "games": 100,
+              "wins": 47
+            },
+            {
+              "games": 100,
+              "wins": 48
+            },
+            {
+              "games": 100,
+              "wins": 49
+            },
+            {
+              "games": 100,
+              "wins": 50
+            },
+            {
+              "games": 100,
+              "wins": 51
+            }
+          ]
+        },
+        "1": {
+          "games": 1000,
+          "wins": 481,
+          "damageProfile": {
+            "magic": 50,
+            "physical": 350,
+            "true": 20
+          },
+          "matchup": {
+            "0": {},
+            "1": {},
+            "2": {},
+            "3": {},
+            "4": {}
+          },
+          "synergy": {
+            "0": {},
+            "1": {},
+            "2": {},
+            "3": {},
+            "4": {}
+          },
+          "statsByTime": [
+            {
+              "games": 100,
+              "wins": 45
+            },
+            {
+              "games": 100,
+              "wins": 46
+            },
+            {
+              "games": 100,
+              "wins": 47
+            },
+            {
+              "games": 100,
+              "wins": 48
+            },
+            {
+              "games": 100,
+              "wins": 49
+            },
+            {
+              "games": 100,
+              "wins": 50
+            },
+            {
+              "games": 100,
+              "wins": 51
+            }
+          ]
+        },
+        "2": {
+          "games": 1000,
+          "wins": 492,
+          "damageProfile": {
+            "magic": 50,
+            "physical": 350,
+            "true": 20
+          },
+          "matchup": {
+            "0": {},
+            "1": {},
+            "2": {},
+            "3": {},
+            "4": {}
+          },
+          "synergy": {
+            "0": {},
+            "1": {},
+            "2": {},
+            "3": {},
+            "4": {}
+          },
+          "statsByTime": [
+            {
+              "games": 100,
+              "wins": 45
+            },
+            {
+              "games": 100,
+              "wins": 46
+            },
+            {
+              "games": 100,
+              "wins": 47
+            },
+            {
+              "games": 100,
+              "wins": 48
+            },
+            {
+              "games": 100,
+              "wins": 49
+            },
+            {
+              "games": 100,
+              "wins": 50
+            },
+            {
+              "games": 100,
+              "wins": 51
+            }
+          ]
+        },
+        "3": {
+          "games": 1000,
+          "wins": 503,
+          "damageProfile": {
+            "magic": 50,
+            "physical": 350,
+            "true": 20
+          },
+          "matchup": {
+            "0": {},
+            "1": {},
+            "2": {},
+            "3": {},
+            "4": {}
+          },
+          "synergy": {
+            "0": {},
+            "1": {},
+            "2": {},
+            "3": {},
+            "4": {}
+          },
+          "statsByTime": [
+            {
+              "games": 100,
+              "wins": 45
+            },
+            {
+              "games": 100,
+              "wins": 46
+            },
+            {
+              "games": 100,
+              "wins": 47
+            },
+            {
+              "games": 100,
+              "wins": 48
+            },
+            {
+              "games": 100,
+              "wins": 49
+            },
+            {
+              "games": 100,
+              "wins": 50
+            },
+            {
+              "games": 100,
+              "wins": 51
+            }
+          ]
+        },
+        "4": {
+          "games": 1000,
+          "wins": 514,
+          "damageProfile": {
+            "magic": 50,
+            "physical": 350,
+            "true": 20
+          },
+          "matchup": {
+            "0": {},
+            "1": {},
+            "2": {},
+            "3": {},
+            "4": {}
+          },
+          "synergy": {
+            "0": {},
+            "1": {},
+            "2": {},
+            "3": {},
+            "4": {}
+          },
+          "statsByTime": [
+            {
+              "games": 100,
+              "wins": 45
+            },
+            {
+              "games": 100,
+              "wins": 46
+            },
+            {
+              "games": 100,
+              "wins": 47
+            },
+            {
+              "games": 100,
+              "wins": 48
+            },
+            {
+              "games": 100,
+              "wins": 49
+            },
+            {
+              "games": 100,
+              "wins": 50
+            },
+            {
+              "games": 100,
+              "wins": 51
+            }
+          ]
+        }
+      }
+    },
+    "64": {
+      "id": "LeeSin",
+      "key": "64",
+      "name": "LeeSin",
+      "i18n": {
+        "zh_CN": {
+          "name": "李青"
+        }
+      },
+      "statsByRole": {
+        "0": {
+          "games": 1000,
+          "wins": 487,
+          "damageProfile": {
+            "magic": 300,
+            "physical": 100,
+            "true": 20
+          },
+          "matchup": {
+            "0": {},
+            "1": {},
+            "2": {},
+            "3": {},
+            "4": {}
+          },
+          "synergy": {
+            "0": {},
+            "1": {},
+            "2": {},
+            "3": {},
+            "4": {}
+          },
+          "statsByTime": [
+            {
+              "games": 100,
+              "wins": 46
+            },
+            {
+              "games": 100,
+              "wins": 47
+            },
+            {
+              "games": 100,
+              "wins": 48
+            },
+            {
+              "games": 100,
+              "wins": 49
+            },
+            {
+              "games": 100,
+              "wins": 50
+            },
+            {
+              "games": 100,
+              "wins": 51
+            },
+            {
+              "games": 100,
+              "wins": 52
+            }
+          ]
+        },
+        "1": {
+          "games": 1000,
+          "wins": 498,
+          "damageProfile": {
+            "magic": 300,
+            "physical": 100,
+            "true": 20
+          },
+          "matchup": {
+            "0": {},
+            "1": {},
+            "2": {},
+            "3": {},
+            "4": {}
+          },
+          "synergy": {
+            "0": {},
+            "1": {},
+            "2": {},
+            "3": {},
+            "4": {}
+          },
+          "statsByTime": [
+            {
+              "games": 100,
+              "wins": 46
+            },
+            {
+              "games": 100,
+              "wins": 47
+            },
+            {
+              "games": 100,
+              "wins": 48
+            },
+            {
+              "games": 100,
+              "wins": 49
+            },
+            {
+              "games": 100,
+              "wins": 50
+            },
+            {
+              "games": 100,
+              "wins": 51
+            },
+            {
+              "games": 100,
+              "wins": 52
+            }
+          ]
+        },
+        "2": {
+          "games": 1000,
+          "wins": 509,
+          "damageProfile": {
+            "magic": 300,
+            "physical": 100,
+            "true": 20
+          },
+          "matchup": {
+            "0": {},
+            "1": {},
+            "2": {},
+            "3": {},
+            "4": {}
+          },
+          "synergy": {
+            "0": {},
+            "1": {},
+            "2": {},
+            "3": {},
+            "4": {}
+          },
+          "statsByTime": [
+            {
+              "games": 100,
+              "wins": 46
+            },
+            {
+              "games": 100,
+              "wins": 47
+            },
+            {
+              "games": 100,
+              "wins": 48
+            },
+            {
+              "games": 100,
+              "wins": 49
+            },
+            {
+              "games": 100,
+              "wins": 50
+            },
+            {
+              "games": 100,
+              "wins": 51
+            },
+            {
+              "games": 100,
+              "wins": 52
+            }
+          ]
+        },
+        "3": {
+          "games": 1000,
+          "wins": 520,
+          "damageProfile": {
+            "magic": 300,
+            "physical": 100,
+            "true": 20
+          },
+          "matchup": {
+            "0": {},
+            "1": {},
+            "2": {},
+            "3": {},
+            "4": {}
+          },
+          "synergy": {
+            "0": {},
+            "1": {},
+            "2": {},
+            "3": {},
+            "4": {}
+          },
+          "statsByTime": [
+            {
+              "games": 100,
+              "wins": 46
+            },
+            {
+              "games": 100,
+              "wins": 47
+            },
+            {
+              "games": 100,
+              "wins": 48
+            },
+            {
+              "games": 100,
+              "wins": 49
+            },
+            {
+              "games": 100,
+              "wins": 50
+            },
+            {
+              "games": 100,
+              "wins": 51
+            },
+            {
+              "games": 100,
+              "wins": 52
+            }
+          ]
+        },
+        "4": {
+          "games": 1000,
+          "wins": 470,
+          "damageProfile": {
+            "magic": 300,
+            "physical": 100,
+            "true": 20
+          },
+          "matchup": {
+            "0": {},
+            "1": {},
+            "2": {},
+            "3": {},
+            "4": {}
+          },
+          "synergy": {
+            "0": {},
+            "1": {},
+            "2": {},
+            "3": {},
+            "4": {}
+          },
+          "statsByTime": [
+            {
+              "games": 100,
+              "wins": 46
+            },
+            {
+              "games": 100,
+              "wins": 47
+            },
+            {
+              "games": 100,
+              "wins": 48
+            },
+            {
+              "games": 100,
+              "wins": 49
+            },
+            {
+              "games": 100,
+              "wins": 50
+            },
+            {
+              "games": 100,
+              "wins": 51
+            },
+            {
+              "games": 100,
+              "wins": 52
+            }
+          ]
+        }
+      }
+    },
+    "103": {
+      "id": "Ahri",
+      "key": "103",
+      "name": "Ahri",
+      "i18n": {
+        "zh_CN": {
+          "name": "阿狸"
+        }
+      },
+      "statsByRole": {
+        "0": {
+          "games": 1000,
+          "wins": 504,
+          "damageProfile": {
+            "magic": 50,
+            "physical": 350,
+            "true": 20
+          },
+          "matchup": {
+            "0": {},
+            "1": {},
+            "2": {},
+            "3": {},
+            "4": {}
+          },
+          "synergy": {
+            "0": {},
+            "1": {},
+            "2": {},
+            "3": {},
+            "4": {}
+          },
+          "statsByTime": [
+            {
+              "games": 100,
+              "wins": 47
+            },
+            {
+              "games": 100,
+              "wins": 48
+            },
+            {
+              "games": 100,
+              "wins": 49
+            },
+            {
+              "games": 100,
+              "wins": 50
+            },
+            {
+              "games": 100,
+              "wins": 51
+            },
+            {
+              "games": 100,
+              "wins": 52
+            },
+            {
+              "games": 100,
+              "wins": 53
+            }
+          ]
+        },
+        "1": {
+          "games": 1000,
+          "wins": 515,
+          "damageProfile": {
+            "magic": 50,
+            "physical": 350,
+            "true": 20
+          },
+          "matchup": {
+            "0": {},
+            "1": {},
+            "2": {},
+            "3": {},
+            "4": {}
+          },
+          "synergy": {
+            "0": {},
+            "1": {},
+            "2": {},
+            "3": {},
+            "4": {}
+          },
+          "statsByTime": [
+            {
+              "games": 100,
+              "wins": 47
+            },
+            {
+              "games": 100,
+              "wins": 48
+            },
+            {
+              "games": 100,
+              "wins": 49
+            },
+            {
+              "games": 100,
+              "wins": 50
+            },
+            {
+              "games": 100,
+              "wins": 51
+            },
+            {
+              "games": 100,
+              "wins": 52
+            },
+            {
+              "games": 100,
+              "wins": 53
+            }
+          ]
+        },
+        "2": {
+          "games": 1000,
+          "wins": 526,
+          "damageProfile": {
+            "magic": 50,
+            "physical": 350,
+            "true": 20
+          },
+          "matchup": {
+            "0": {},
+            "1": {},
+            "2": {},
+            "3": {},
+            "4": {}
+          },
+          "synergy": {
+            "0": {},
+            "1": {},
+            "2": {},
+            "3": {},
+            "4": {}
+          },
+          "statsByTime": [
+            {
+              "games": 100,
+              "wins": 47
+            },
+            {
+              "games": 100,
+              "wins": 48
+            },
+            {
+              "games": 100,
+              "wins": 49
+            },
+            {
+              "games": 100,
+              "wins": 50
+            },
+            {
+              "games": 100,
+              "wins": 51
+            },
+            {
+              "games": 100,
+              "wins": 52
+            },
+            {
+              "games": 100,
+              "wins": 53
+            }
+          ]
+        },
+        "3": {
+          "games": 1000,
+          "wins": 476,
+          "damageProfile": {
+            "magic": 50,
+            "physical": 350,
+            "true": 20
+          },
+          "matchup": {
+            "0": {},
+            "1": {},
+            "2": {},
+            "3": {},
+            "4": {}
+          },
+          "synergy": {
+            "0": {},
+            "1": {},
+            "2": {},
+            "3": {},
+            "4": {}
+          },
+          "statsByTime": [
+            {
+              "games": 100,
+              "wins": 47
+            },
+            {
+              "games": 100,
+              "wins": 48
+            },
+            {
+              "games": 100,
+              "wins": 49
+            },
+            {
+              "games": 100,
+              "wins": 50
+            },
+            {
+              "games": 100,
+              "wins": 51
+            },
+            {
+              "games": 100,
+              "wins": 52
+            },
+            {
+              "games": 100,
+              "wins": 53
+            }
+          ]
+        },
+        "4": {
+          "games": 1000,
+          "wins": 487,
+          "damageProfile": {
+            "magic": 50,
+            "physical": 350,
+            "true": 20
+          },
+          "matchup": {
+            "0": {},
+            "1": {},
+            "2": {},
+            "3": {},
+            "4": {}
+          },
+          "synergy": {
+            "0": {},
+            "1": {},
+            "2": {},
+            "3": {},
+            "4": {}
+          },
+          "statsByTime": [
+            {
+              "games": 100,
+              "wins": 47
+            },
+            {
+              "games": 100,
+              "wins": 48
+            },
+            {
+              "games": 100,
+              "wins": 49
+            },
+            {
+              "games": 100,
+              "wins": 50
+            },
+            {
+              "games": 100,
+              "wins": 51
+            },
+            {
+              "games": 100,
+              "wins": 52
+            },
+            {
+              "games": 100,
+              "wins": 53
+            }
+          ]
+        }
+      }
+    },
+    "222": {
+      "id": "Jinx",
+      "key": "222",
+      "name": "Jinx",
+      "i18n": {
+        "zh_CN": {
+          "name": "金克丝"
+        }
+      },
+      "statsByRole": {
+        "0": {
+          "games": 1000,
+          "wins": 521,
+          "damageProfile": {
+            "magic": 300,
+            "physical": 100,
+            "true": 20
+          },
+          "matchup": {
+            "0": {},
+            "1": {},
+            "2": {},
+            "3": {},
+            "4": {}
+          },
+          "synergy": {
+            "0": {},
+            "1": {},
+            "2": {},
+            "3": {},
+            "4": {}
+          },
+          "statsByTime": [
+            {
+              "games": 100,
+              "wins": 48
+            },
+            {
+              "games": 100,
+              "wins": 49
+            },
+            {
+              "games": 100,
+              "wins": 50
+            },
+            {
+              "games": 100,
+              "wins": 51
+            },
+            {
+              "games": 100,
+              "wins": 52
+            },
+            {
+              "games": 100,
+              "wins": 53
+            },
+            {
+              "games": 100,
+              "wins": 54
+            }
+          ]
+        },
+        "1": {
+          "games": 1000,
+          "wins": 471,
+          "damageProfile": {
+            "magic": 300,
+            "physical": 100,
+            "true": 20
+          },
+          "matchup": {
+            "0": {},
+            "1": {},
+            "2": {},
+            "3": {},
+            "4": {}
+          },
+          "synergy": {
+            "0": {},
+            "1": {},
+            "2": {},
+            "3": {},
+            "4": {}
+          },
+          "statsByTime": [
+            {
+              "games": 100,
+              "wins": 48
+            },
+            {
+              "games": 100,
+              "wins": 49
+            },
+            {
+              "games": 100,
+              "wins": 50
+            },
+            {
+              "games": 100,
+              "wins": 51
+            },
+            {
+              "games": 100,
+              "wins": 52
+            },
+            {
+              "games": 100,
+              "wins": 53
+            },
+            {
+              "games": 100,
+              "wins": 54
+            }
+          ]
+        },
+        "2": {
+          "games": 1000,
+          "wins": 482,
+          "damageProfile": {
+            "magic": 300,
+            "physical": 100,
+            "true": 20
+          },
+          "matchup": {
+            "0": {},
+            "1": {},
+            "2": {},
+            "3": {},
+            "4": {}
+          },
+          "synergy": {
+            "0": {},
+            "1": {},
+            "2": {},
+            "3": {},
+            "4": {}
+          },
+          "statsByTime": [
+            {
+              "games": 100,
+              "wins": 48
+            },
+            {
+              "games": 100,
+              "wins": 49
+            },
+            {
+              "games": 100,
+              "wins": 50
+            },
+            {
+              "games": 100,
+              "wins": 51
+            },
+            {
+              "games": 100,
+              "wins": 52
+            },
+            {
+              "games": 100,
+              "wins": 53
+            },
+            {
+              "games": 100,
+              "wins": 54
+            }
+          ]
+        },
+        "3": {
+          "games": 1000,
+          "wins": 493,
+          "damageProfile": {
+            "magic": 300,
+            "physical": 100,
+            "true": 20
+          },
+          "matchup": {
+            "0": {},
+            "1": {},
+            "2": {},
+            "3": {},
+            "4": {}
+          },
+          "synergy": {
+            "0": {},
+            "1": {},
+            "2": {},
+            "3": {},
+            "4": {}
+          },
+          "statsByTime": [
+            {
+              "games": 100,
+              "wins": 48
+            },
+            {
+              "games": 100,
+              "wins": 49
+            },
+            {
+              "games": 100,
+              "wins": 50
+            },
+            {
+              "games": 100,
+              "wins": 51
+            },
+            {
+              "games": 100,
+              "wins": 52
+            },
+            {
+              "games": 100,
+              "wins": 53
+            },
+            {
+              "games": 100,
+              "wins": 54
+            }
+          ]
+        },
+        "4": {
+          "games": 1000,
+          "wins": 504,
+          "damageProfile": {
+            "magic": 300,
+            "physical": 100,
+            "true": 20
+          },
+          "matchup": {
+            "0": {},
+            "1": {},
+            "2": {},
+            "3": {},
+            "4": {}
+          },
+          "synergy": {
+            "0": {},
+            "1": {},
+            "2": {},
+            "3": {},
+            "4": {}
+          },
+          "statsByTime": [
+            {
+              "games": 100,
+              "wins": 48
+            },
+            {
+              "games": 100,
+              "wins": 49
+            },
+            {
+              "games": 100,
+              "wins": 50
+            },
+            {
+              "games": 100,
+              "wins": 51
+            },
+            {
+              "games": 100,
+              "wins": 52
+            },
+            {
+              "games": 100,
+              "wins": 53
+            },
+            {
+              "games": 100,
+              "wins": 54
+            }
+          ]
+        }
+      }
+    },
+    "99": {
+      "id": "Lux",
+      "key": "99",
+      "name": "Lux",
+      "i18n": {
+        "zh_CN": {
+          "name": "拉克丝"
+        }
+      },
+      "statsByRole": {
+        "0": {
+          "games": 1000,
+          "wins": 477,
+          "damageProfile": {
+            "magic": 50,
+            "physical": 350,
+            "true": 20
+          },
+          "matchup": {
+            "0": {},
+            "1": {},
+            "2": {},
+            "3": {},
+            "4": {}
+          },
+          "synergy": {
+            "0": {},
+            "1": {},
+            "2": {},
+            "3": {},
+            "4": {}
+          },
+          "statsByTime": [
+            {
+              "games": 100,
+              "wins": 49
+            },
+            {
+              "games": 100,
+              "wins": 50
+            },
+            {
+              "games": 100,
+              "wins": 51
+            },
+            {
+              "games": 100,
+              "wins": 52
+            },
+            {
+              "games": 100,
+              "wins": 53
+            },
+            {
+              "games": 100,
+              "wins": 54
+            },
+            {
+              "games": 100,
+              "wins": 55
+            }
+          ]
+        },
+        "1": {
+          "games": 1000,
+          "wins": 488,
+          "damageProfile": {
+            "magic": 50,
+            "physical": 350,
+            "true": 20
+          },
+          "matchup": {
+            "0": {},
+            "1": {},
+            "2": {},
+            "3": {},
+            "4": {}
+          },
+          "synergy": {
+            "0": {},
+            "1": {},
+            "2": {},
+            "3": {},
+            "4": {}
+          },
+          "statsByTime": [
+            {
+              "games": 100,
+              "wins": 49
+            },
+            {
+              "games": 100,
+              "wins": 50
+            },
+            {
+              "games": 100,
+              "wins": 51
+            },
+            {
+              "games": 100,
+              "wins": 52
+            },
+            {
+              "games": 100,
+              "wins": 53
+            },
+            {
+              "games": 100,
+              "wins": 54
+            },
+            {
+              "games": 100,
+              "wins": 55
+            }
+          ]
+        },
+        "2": {
+          "games": 1000,
+          "wins": 499,
+          "damageProfile": {
+            "magic": 50,
+            "physical": 350,
+            "true": 20
+          },
+          "matchup": {
+            "0": {},
+            "1": {},
+            "2": {},
+            "3": {},
+            "4": {}
+          },
+          "synergy": {
+            "0": {},
+            "1": {},
+            "2": {},
+            "3": {},
+            "4": {}
+          },
+          "statsByTime": [
+            {
+              "games": 100,
+              "wins": 49
+            },
+            {
+              "games": 100,
+              "wins": 50
+            },
+            {
+              "games": 100,
+              "wins": 51
+            },
+            {
+              "games": 100,
+              "wins": 52
+            },
+            {
+              "games": 100,
+              "wins": 53
+            },
+            {
+              "games": 100,
+              "wins": 54
+            },
+            {
+              "games": 100,
+              "wins": 55
+            }
+          ]
+        },
+        "3": {
+          "games": 1000,
+          "wins": 510,
+          "damageProfile": {
+            "magic": 50,
+            "physical": 350,
+            "true": 20
+          },
+          "matchup": {
+            "0": {},
+            "1": {},
+            "2": {},
+            "3": {},
+            "4": {}
+          },
+          "synergy": {
+            "0": {},
+            "1": {},
+            "2": {},
+            "3": {},
+            "4": {}
+          },
+          "statsByTime": [
+            {
+              "games": 100,
+              "wins": 49
+            },
+            {
+              "games": 100,
+              "wins": 50
+            },
+            {
+              "games": 100,
+              "wins": 51
+            },
+            {
+              "games": 100,
+              "wins": 52
+            },
+            {
+              "games": 100,
+              "wins": 53
+            },
+            {
+              "games": 100,
+              "wins": 54
+            },
+            {
+              "games": 100,
+              "wins": 55
+            }
+          ]
+        },
+        "4": {
+          "games": 1000,
+          "wins": 521,
+          "damageProfile": {
+            "magic": 50,
+            "physical": 350,
+            "true": 20
+          },
+          "matchup": {
+            "0": {},
+            "1": {},
+            "2": {},
+            "3": {},
+            "4": {}
+          },
+          "synergy": {
+            "0": {},
+            "1": {},
+            "2": {},
+            "3": {},
+            "4": {}
+          },
+          "statsByTime": [
+            {
+              "games": 100,
+              "wins": 49
+            },
+            {
+              "games": 100,
+              "wins": 50
+            },
+            {
+              "games": 100,
+              "wins": 51
+            },
+            {
+              "games": 100,
+              "wins": 52
+            },
+            {
+              "games": 100,
+              "wins": 53
+            },
+            {
+              "games": 100,
+              "wins": 54
+            },
+            {
+              "games": 100,
+              "wins": 55
+            }
+          ]
+        }
+      }
+    },
+    "12": {
+      "id": "Alistar",
+      "key": "12",
+      "name": "Alistar",
+      "i18n": {
+        "zh_CN": {
+          "name": "阿利斯塔"
+        }
+      },
+      "statsByRole": {
+        "0": {
+          "games": 1000,
+          "wins": 494,
+          "damageProfile": {
+            "magic": 300,
+            "physical": 100,
+            "true": 20
+          },
+          "matchup": {
+            "0": {},
+            "1": {},
+            "2": {},
+            "3": {},
+            "4": {}
+          },
+          "synergy": {
+            "0": {},
+            "1": {},
+            "2": {},
+            "3": {},
+            "4": {}
+          },
+          "statsByTime": [
+            {
+              "games": 100,
+              "wins": 50
+            },
+            {
+              "games": 100,
+              "wins": 51
+            },
+            {
+              "games": 100,
+              "wins": 52
+            },
+            {
+              "games": 100,
+              "wins": 53
+            },
+            {
+              "games": 100,
+              "wins": 54
+            },
+            {
+              "games": 100,
+              "wins": 55
+            },
+            {
+              "games": 100,
+              "wins": 45
+            }
+          ]
+        },
+        "1": {
+          "games": 1000,
+          "wins": 505,
+          "damageProfile": {
+            "magic": 300,
+            "physical": 100,
+            "true": 20
+          },
+          "matchup": {
+            "0": {},
+            "1": {},
+            "2": {},
+            "3": {},
+            "4": {}
+          },
+          "synergy": {
+            "0": {},
+            "1": {},
+            "2": {},
+            "3": {},
+            "4": {}
+          },
+          "statsByTime": [
+            {
+              "games": 100,
+              "wins": 50
+            },
+            {
+              "games": 100,
+              "wins": 51
+            },
+            {
+              "games": 100,
+              "wins": 52
+            },
+            {
+              "games": 100,
+              "wins": 53
+            },
+            {
+              "games": 100,
+              "wins": 54
+            },
+            {
+              "games": 100,
+              "wins": 55
+            },
+            {
+              "games": 100,
+              "wins": 45
+            }
+          ]
+        },
+        "2": {
+          "games": 1000,
+          "wins": 516,
+          "damageProfile": {
+            "magic": 300,
+            "physical": 100,
+            "true": 20
+          },
+          "matchup": {
+            "0": {},
+            "1": {},
+            "2": {},
+            "3": {},
+            "4": {}
+          },
+          "synergy": {
+            "0": {},
+            "1": {},
+            "2": {},
+            "3": {},
+            "4": {}
+          },
+          "statsByTime": [
+            {
+              "games": 100,
+              "wins": 50
+            },
+            {
+              "games": 100,
+              "wins": 51
+            },
+            {
+              "games": 100,
+              "wins": 52
+            },
+            {
+              "games": 100,
+              "wins": 53
+            },
+            {
+              "games": 100,
+              "wins": 54
+            },
+            {
+              "games": 100,
+              "wins": 55
+            },
+            {
+              "games": 100,
+              "wins": 45
+            }
+          ]
+        },
+        "3": {
+          "games": 1000,
+          "wins": 527,
+          "damageProfile": {
+            "magic": 300,
+            "physical": 100,
+            "true": 20
+          },
+          "matchup": {
+            "0": {},
+            "1": {},
+            "2": {},
+            "3": {},
+            "4": {}
+          },
+          "synergy": {
+            "0": {},
+            "1": {},
+            "2": {},
+            "3": {},
+            "4": {}
+          },
+          "statsByTime": [
+            {
+              "games": 100,
+              "wins": 50
+            },
+            {
+              "games": 100,
+              "wins": 51
+            },
+            {
+              "games": 100,
+              "wins": 52
+            },
+            {
+              "games": 100,
+              "wins": 53
+            },
+            {
+              "games": 100,
+              "wins": 54
+            },
+            {
+              "games": 100,
+              "wins": 55
+            },
+            {
+              "games": 100,
+              "wins": 45
+            }
+          ]
+        },
+        "4": {
+          "games": 1000,
+          "wins": 477,
+          "damageProfile": {
+            "magic": 300,
+            "physical": 100,
+            "true": 20
+          },
+          "matchup": {
+            "0": {},
+            "1": {},
+            "2": {},
+            "3": {},
+            "4": {}
+          },
+          "synergy": {
+            "0": {},
+            "1": {},
+            "2": {},
+            "3": {},
+            "4": {}
+          },
+          "statsByTime": [
+            {
+              "games": 100,
+              "wins": 50
+            },
+            {
+              "games": 100,
+              "wins": 51
+            },
+            {
+              "games": 100,
+              "wins": 52
+            },
+            {
+              "games": 100,
+              "wins": 53
+            },
+            {
+              "games": 100,
+              "wins": 54
+            },
+            {
+              "games": 100,
+              "wins": 55
+            },
+            {
+              "games": 100,
+              "wins": 45
+            }
+          ]
+        }
+      }
+    },
+    "81": {
+      "id": "Ezreal",
+      "key": "81",
+      "name": "Ezreal",
+      "i18n": {
+        "zh_CN": {
+          "name": "伊泽瑞尔"
+        }
+      },
+      "statsByRole": {
+        "0": {
+          "games": 1000,
+          "wins": 511,
+          "damageProfile": {
+            "magic": 50,
+            "physical": 350,
+            "true": 20
+          },
+          "matchup": {
+            "0": {},
+            "1": {},
+            "2": {},
+            "3": {},
+            "4": {}
+          },
+          "synergy": {
+            "0": {},
+            "1": {},
+            "2": {},
+            "3": {},
+            "4": {}
+          },
+          "statsByTime": [
+            {
+              "games": 100,
+              "wins": 51
+            },
+            {
+              "games": 100,
+              "wins": 52
+            },
+            {
+              "games": 100,
+              "wins": 53
+            },
+            {
+              "games": 100,
+              "wins": 54
+            },
+            {
+              "games": 100,
+              "wins": 55
+            },
+            {
+              "games": 100,
+              "wins": 45
+            },
+            {
+              "games": 100,
+              "wins": 46
+            }
+          ]
+        },
+        "1": {
+          "games": 1000,
+          "wins": 522,
+          "damageProfile": {
+            "magic": 50,
+            "physical": 350,
+            "true": 20
+          },
+          "matchup": {
+            "0": {},
+            "1": {},
+            "2": {},
+            "3": {},
+            "4": {}
+          },
+          "synergy": {
+            "0": {},
+            "1": {},
+            "2": {},
+            "3": {},
+            "4": {}
+          },
+          "statsByTime": [
+            {
+              "games": 100,
+              "wins": 51
+            },
+            {
+              "games": 100,
+              "wins": 52
+            },
+            {
+              "games": 100,
+              "wins": 53
+            },
+            {
+              "games": 100,
+              "wins": 54
+            },
+            {
+              "games": 100,
+              "wins": 55
+            },
+            {
+              "games": 100,
+              "wins": 45
+            },
+            {
+              "games": 100,
+              "wins": 46
+            }
+          ]
+        },
+        "2": {
+          "games": 1000,
+          "wins": 472,
+          "damageProfile": {
+            "magic": 50,
+            "physical": 350,
+            "true": 20
+          },
+          "matchup": {
+            "0": {},
+            "1": {},
+            "2": {},
+            "3": {},
+            "4": {}
+          },
+          "synergy": {
+            "0": {},
+            "1": {},
+            "2": {},
+            "3": {},
+            "4": {}
+          },
+          "statsByTime": [
+            {
+              "games": 100,
+              "wins": 51
+            },
+            {
+              "games": 100,
+              "wins": 52
+            },
+            {
+              "games": 100,
+              "wins": 53
+            },
+            {
+              "games": 100,
+              "wins": 54
+            },
+            {
+              "games": 100,
+              "wins": 55
+            },
+            {
+              "games": 100,
+              "wins": 45
+            },
+            {
+              "games": 100,
+              "wins": 46
+            }
+          ]
+        },
+        "3": {
+          "games": 1000,
+          "wins": 483,
+          "damageProfile": {
+            "magic": 50,
+            "physical": 350,
+            "true": 20
+          },
+          "matchup": {
+            "0": {},
+            "1": {},
+            "2": {},
+            "3": {},
+            "4": {}
+          },
+          "synergy": {
+            "0": {},
+            "1": {},
+            "2": {},
+            "3": {},
+            "4": {}
+          },
+          "statsByTime": [
+            {
+              "games": 100,
+              "wins": 51
+            },
+            {
+              "games": 100,
+              "wins": 52
+            },
+            {
+              "games": 100,
+              "wins": 53
+            },
+            {
+              "games": 100,
+              "wins": 54
+            },
+            {
+              "games": 100,
+              "wins": 55
+            },
+            {
+              "games": 100,
+              "wins": 45
+            },
+            {
+              "games": 100,
+              "wins": 46
+            }
+          ]
+        },
+        "4": {
+          "games": 1000,
+          "wins": 494,
+          "damageProfile": {
+            "magic": 50,
+            "physical": 350,
+            "true": 20
+          },
+          "matchup": {
+            "0": {},
+            "1": {},
+            "2": {},
+            "3": {},
+            "4": {}
+          },
+          "synergy": {
+            "0": {},
+            "1": {},
+            "2": {},
+            "3": {},
+            "4": {}
+          },
+          "statsByTime": [
+            {
+              "games": 100,
+              "wins": 51
+            },
+            {
+              "games": 100,
+              "wins": 52
+            },
+            {
+              "games": 100,
+              "wins": 53
+            },
+            {
+              "games": 100,
+              "wins": 54
+            },
+            {
+              "games": 100,
+              "wins": 55
+            },
+            {
+              "games": 100,
+              "wins": 45
+            },
+            {
+              "games": 100,
+              "wins": 46
+            }
+          ]
+        }
+      }
+    },
+    "54": {
+      "id": "Malphite",
+      "key": "54",
+      "name": "Malphite",
+      "i18n": {
+        "zh_CN": {
+          "name": "墨菲特"
+        }
+      },
+      "statsByRole": {
+        "0": {
+          "games": 1000,
+          "wins": 528,
+          "damageProfile": {
+            "magic": 300,
+            "physical": 100,
+            "true": 20
+          },
+          "matchup": {
+            "0": {},
+            "1": {},
+            "2": {},
+            "3": {},
+            "4": {}
+          },
+          "synergy": {
+            "0": {},
+            "1": {},
+            "2": {},
+            "3": {},
+            "4": {}
+          },
+          "statsByTime": [
+            {
+              "games": 100,
+              "wins": 52
+            },
+            {
+              "games": 100,
+              "wins": 53
+            },
+            {
+              "games": 100,
+              "wins": 54
+            },
+            {
+              "games": 100,
+              "wins": 55
+            },
+            {
+              "games": 100,
+              "wins": 45
+            },
+            {
+              "games": 100,
+              "wins": 46
+            },
+            {
+              "games": 100,
+              "wins": 47
+            }
+          ]
+        },
+        "1": {
+          "games": 1000,
+          "wins": 478,
+          "damageProfile": {
+            "magic": 300,
+            "physical": 100,
+            "true": 20
+          },
+          "matchup": {
+            "0": {},
+            "1": {},
+            "2": {},
+            "3": {},
+            "4": {}
+          },
+          "synergy": {
+            "0": {},
+            "1": {},
+            "2": {},
+            "3": {},
+            "4": {}
+          },
+          "statsByTime": [
+            {
+              "games": 100,
+              "wins": 52
+            },
+            {
+              "games": 100,
+              "wins": 53
+            },
+            {
+              "games": 100,
+              "wins": 54
+            },
+            {
+              "games": 100,
+              "wins": 55
+            },
+            {
+              "games": 100,
+              "wins": 45
+            },
+            {
+              "games": 100,
+              "wins": 46
+            },
+            {
+              "games": 100,
+              "wins": 47
+            }
+          ]
+        },
+        "2": {
+          "games": 1000,
+          "wins": 489,
+          "damageProfile": {
+            "magic": 300,
+            "physical": 100,
+            "true": 20
+          },
+          "matchup": {
+            "0": {},
+            "1": {},
+            "2": {},
+            "3": {},
+            "4": {}
+          },
+          "synergy": {
+            "0": {},
+            "1": {},
+            "2": {},
+            "3": {},
+            "4": {}
+          },
+          "statsByTime": [
+            {
+              "games": 100,
+              "wins": 52
+            },
+            {
+              "games": 100,
+              "wins": 53
+            },
+            {
+              "games": 100,
+              "wins": 54
+            },
+            {
+              "games": 100,
+              "wins": 55
+            },
+            {
+              "games": 100,
+              "wins": 45
+            },
+            {
+              "games": 100,
+              "wins": 46
+            },
+            {
+              "games": 100,
+              "wins": 47
+            }
+          ]
+        },
+        "3": {
+          "games": 1000,
+          "wins": 500,
+          "damageProfile": {
+            "magic": 300,
+            "physical": 100,
+            "true": 20
+          },
+          "matchup": {
+            "0": {},
+            "1": {},
+            "2": {},
+            "3": {},
+            "4": {}
+          },
+          "synergy": {
+            "0": {},
+            "1": {},
+            "2": {},
+            "3": {},
+            "4": {}
+          },
+          "statsByTime": [
+            {
+              "games": 100,
+              "wins": 52
+            },
+            {
+              "games": 100,
+              "wins": 53
+            },
+            {
+              "games": 100,
+              "wins": 54
+            },
+            {
+              "games": 100,
+              "wins": 55
+            },
+            {
+              "games": 100,
+              "wins": 45
+            },
+            {
+              "games": 100,
+              "wins": 46
+            },
+            {
+              "games": 100,
+              "wins": 47
+            }
+          ]
+        },
+        "4": {
+          "games": 1000,
+          "wins": 511,
+          "damageProfile": {
+            "magic": 300,
+            "physical": 100,
+            "true": 20
+          },
+          "matchup": {
+            "0": {},
+            "1": {},
+            "2": {},
+            "3": {},
+            "4": {}
+          },
+          "synergy": {
+            "0": {},
+            "1": {},
+            "2": {},
+            "3": {},
+            "4": {}
+          },
+          "statsByTime": [
+            {
+              "games": 100,
+              "wins": 52
+            },
+            {
+              "games": 100,
+              "wins": 53
+            },
+            {
+              "games": 100,
+              "wins": 54
+            },
+            {
+              "games": 100,
+              "wins": 55
+            },
+            {
+              "games": 100,
+              "wins": 45
+            },
+            {
+              "games": 100,
+              "wins": 46
+            },
+            {
+              "games": 100,
+              "wins": 47
+            }
+          ]
+        }
+      }
+    }
+  },
+  "itemData": {},
+  "runeData": {},
+  "runePathData": {},
+  "statShardData": {},
+  "summonerSpellData": {}
+}
