@@ -66,14 +66,19 @@ class ReviewUiTests(unittest.TestCase):
         broken = game("BROKEN", 3000, identity=False)
         broken_summary = summary(broken)  # summary still points at the original champion
         broken["participants"][0]["championId"] = 999
+        aram = game("ARAM", 1800)
+        aram["queueId"] = 450
         page = AiInterface(transport=FakeTransport(
-            [first, second, broken],
-            summaries=[summary(first), summary(second), broken_summary]))
+            [first, second, broken, aram],
+            summaries=[summary(first), summary(second), broken_summary, summary(aram)]))
 
         async def scenario():
             await page.review_latest()
             self.assertEqual(page.context["duration"], 1800)
             self.assertEqual(page.matches.count(), 3)
+            self.assertTrue(all(("单/双排" in page.matches.itemText(i) or "灵活排位" in page.matches.itemText(i))
+                                for i in range(page.matches.count())))
+            self.assertTrue(any("中单" in page.matches.itemText(i) for i in range(page.matches.count())))
 
             page.matches.setCurrentIndex(1)
             await asyncio.sleep(.05)

@@ -3,7 +3,7 @@ import json
 import unittest
 
 from app.ai.review import (demo_game, history_rows, identify_participant, markdown,
-                           mode_of, recent_summary, review_match, role_of)
+                           mode_of, ranked_games, recent_summary, review_match, role_of)
 
 
 class ClassificationTests(unittest.TestCase):
@@ -28,6 +28,12 @@ class ClassificationTests(unittest.TestCase):
         self.assertEqual(history_rows({"games": [row]}), [row])
         self.assertEqual(history_rows({"games": {"games": [row]}}), [row])
         self.assertEqual(history_rows(None), [])
+
+    def test_ranked_games_only_keeps_solo_duo_and_flex(self):
+        solo, flex = {"gameId": 1, "queueId": 420}, {"gameId": 2, "queueId": 440}
+        others = [{"gameId": 3, "queueId": 450}, {"gameId": 4, "queueId": 2400},
+                  {"gameId": 5, "queueId": 3100}, {"gameId": 6}]
+        self.assertEqual(ranked_games([solo, *others, flex]), [solo, flex])
 
 
 class ReviewCalculationTests(unittest.TestCase):
@@ -66,6 +72,22 @@ class ReviewCalculationTests(unittest.TestCase):
         self.assertIsNone(report["metrics"]["damageShare"])
         self.assertEqual(report["tips"], ["未触发基础检查项，结合职责与时间线复盘。"])
 
+    def test_role_specific_resource_and_vision_advice(self):
+        jungle = self.game()
+        jungle["participants"][0]["teamPosition"] = "JUNGLE"
+        jungle["participants"][0]["stats"]["totalMinionsKilled"] = 60
+        titles = [tip["title"] for tip in review_match(jungle, 1)["improvements"]]
+        self.assertIn("提高野区与兵线资源获取", titles)
+        self.assertTrue(any("打野" in tip["evidence"] for tip in review_match(jungle, 1)["improvements"]))
+
+        support = self.game()
+        support["participants"][0]["teamPosition"] = "UTILITY"
+        support["participants"][0]["stats"]["totalMinionsKilled"] = 0
+        support["participants"][0]["stats"]["neutralMinionsKilled"] = 0
+        report = review_match(support, 1)
+        self.assertFalse(any("资源获取" in tip["title"] for tip in report["improvements"]))
+        self.assertTrue(any("辅助" in tip["evidence"] for tip in report["improvements"]))
+
     def test_missing_participant_or_duration_is_rejected(self):
         game = self.game()
         with self.assertRaises(ValueError):
@@ -78,6 +100,8 @@ class ReviewCalculationTests(unittest.TestCase):
         report = review_match(self.game(), 1)
         text = markdown(report)
         self.assertIn("# 我的对局复盘", text)
+        self.assertIn("队列：单/双排", text)
+        self.assertIn("分路：中单", text)
         self.assertIn("## 优先改进", text)
         self.assertIn("## 下一局目标", text)
         self.assertIn(report["limitations"], text)
@@ -100,6 +124,23 @@ class TrendTests(unittest.TestCase):
         no_deaths = {**scoped, "participants": [{"participantId": 1, "stats": {"win": True}}]}
         self.assertIsNone(recent_summary([no_deaths], "sr")["averageDeaths"])
         self.assertIsNone(recent_summary([], "sr"))
+
+    def test_recent_summary_can_scope_to_one_role(self):
+        mid = {**scoped_summary(), "participants": [{"participantId": 1, "teamPosition": "MIDDLE",
+                                                     "stats": {"win": True, "deaths": 3}}]}
+        support = {**scoped_summary(), "participants": [{"participantId": 1, "teamPosition": "UTILITY",
+                                                         "stats": {"win": False, "deaths": 7}}]}
+        trend = recent_summary([mid, support], "sr", "middle")
+        self.assertEqual(trend["games"], 1)
+        self.assertEqual(trend["wins"], 1)
+        self.assertEqual(trend["averageDeaths"], 3)
+        unknown = {**scoped_summary(), "participants": [{"participantId": 1, "stats": {"win": True}}]}
+        self.assertEqual(recent_summary([mid, unknown], "sr", "middle")["games"], 1)
+
+
+def scoped_summary():
+    game = demo_game()
+    return {**game, "participants": [game["participants"][0]]}
 
 
 if __name__ == "__main__":

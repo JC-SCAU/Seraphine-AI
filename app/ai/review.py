@@ -2,6 +2,17 @@
 import math
 import statistics
 
+RANKED_QUEUES = {420, 440}
+QUEUE_NAMES = {420: '单/双排', 440: '灵活排位'}
+ROLE_NAMES = {'top': '上单', 'jungle': '打野', 'middle': '中单',
+              'bottom': '下路', 'support': '辅助'}
+
+
+def ranked_games(games):
+    """Only ranked solo/duo and flex queues; custom and other modes stay out."""
+    return [game for game in games if isinstance(game, dict)
+            and game.get('queueId') in RANKED_QUEUES]
+
 
 def number(mapping, key):
     value = mapping.get(key)
@@ -99,29 +110,36 @@ def review_match(game, participant_id):
         if isinstance(value, float):
             metrics[key] = round(value, 3)
     improvements, strengths, goals = [], [], []
+    role_name = ROLE_NAMES.get(role, '未公开分路')
     if deaths is not None and minutes >= 10 and deaths / minutes > .3:
         improvements.append({'title': '先降低无收益阵亡', 'evidence': f'{deaths:g} 次阵亡 / {minutes:.1f} 分钟',
-            'action': '回看每次阵亡前的人数、视野和撤退路线，区分必要换命与可避免阵亡。'})
+            'action': f'以{role_name}视角回看每次阵亡前的人数、视野和撤退路线，区分必要换命与可避免阵亡。'})
         goals.append('下一局记录三次最可避免的阵亡，各写一个可执行的撤退信号。')
-    if mode == 'sr' and role is not None and role != 'support' and metrics['csPerMinute'] is not None and metrics['csPerMinute'] < 5 and minutes >= 10:
-        improvements.append({'title': '提高兵线与野区资源获取', 'evidence': f"补刀 {metrics['csPerMinute']:.1f}/分钟",
-            'action': '检查回城亏线与无目标游走；用同英雄、同位置的后续对局比较进步。'})
-        goals.append('记录前十分钟漏掉的炮车与回城亏线，优先减少其中一种损失。')
-    if mode == 'sr' and metrics['visionPerMinute'] is not None and metrics['visionPerMinute'] < .5 and minutes >= 10:
-        improvements.append({'title': '围绕资源准备视野', 'evidence': f"视野分 {metrics['visionPerMinute']:.2f}/分钟",
+    cs_floor = 4 if role == 'jungle' else 5 if role in ('top', 'middle', 'bottom') else None
+    if (mode == 'sr' and cs_floor is not None and metrics['csPerMinute'] is not None
+            and metrics['csPerMinute'] < cs_floor and minutes >= 10):
+        resource = '野区与兵线' if role == 'jungle' else '兵线'
+        improvements.append({'title': f'提高{resource}资源获取', 'evidence': f"{role_name} · 补刀 {metrics['csPerMinute']:.1f}/分钟",
+            'action': '检查回城亏线与无目标游走；用同英雄、同分路的后续对局比较进步。'})
+        goals.append('记录前十分钟漏掉的资源与回城亏线，优先减少其中一种损失。')
+    vision_floor = .8 if role == 'support' else .5
+    if mode == 'sr' and metrics['visionPerMinute'] is not None and metrics['visionPerMinute'] < vision_floor and minutes >= 10:
+        improvements.append({'title': '围绕资源准备视野', 'evidence': f"{role_name} · 视野分 {metrics['visionPerMinute']:.2f}/分钟",
             'action': '下个资源刷新前与队友一起布置和排除视野，避免独自进入未知区域。'})
         goals.append('下一局选一个关键资源，提前回城补给并和队友一起进入河道。')
     if metrics['killParticipation'] is not None and metrics['killParticipation'] < .35 and minutes >= 10:
         improvements.append({'title': '核对转线与参团时机', 'evidence': f"参团率 {metrics['killParticipation']:.0%}",
-            'action': '检查边线收益是否足以交换队伍的交战损失；低参团本身不能证明决策错误。'})
+            'action': f'以{role_name}职责检查边线或野区收益是否足以交换队伍的交战损失；低参团本身不能证明决策错误。'})
     if metrics['killParticipation'] is not None and metrics['killParticipation'] >= .6:
         strengths.append(f"参与队伍 {metrics['killParticipation']:.0%} 的击杀，能够持续参与交战。")
     if deaths is not None and minutes >= 10 and deaths / minutes <= .15:
         strengths.append(f'每十分钟阵亡 {deaths / minutes * 10:.1f} 次，保持了较多在场时间。')
-    if metrics['damageShare'] is not None and metrics['damageShare'] >= .3:
+    if metrics['damageShare'] is not None and metrics['damageShare'] >= .3 and role != 'support':
         strengths.append(f"承担队伍 {metrics['damageShare']:.0%} 的对英雄伤害；伤害量仍需结合职责和目标判断。")
+    if metrics['visionPerMinute'] is not None and metrics['visionPerMinute'] >= vision_floor and role == 'support' and minutes >= 10:
+        strengths.append(f"辅助视野分 {metrics['visionPerMinute']:.2f}/分钟，持续提供地图信息。")
     if not goals:
-        goals.append('选择一次关键资源或团战，记录开打前人数、技能与兵线，复查自己的选择。')
+        goals.append(f'以{role_name}身份选择一次关键资源或团战，记录开打前人数、技能与兵线，复查自己的选择。')
     team_rows = []
     for p in peers:
         ps = p.get('stats') or {}
@@ -143,7 +161,8 @@ def review_match(game, participant_id):
             phases.append({'period': label, 'values': values})
     return {'metrics': metrics, 'tips': [t['action'] for t in improvements] or ['未触发基础检查项，结合职责与时间线复盘。'],
         'improvements': improvements[:3], 'strengths': strengths[:3], 'goals': goals[:3],
-        'team': team_rows, 'phases': phases, 'mode': mode, 'role': role,
+        'team': team_rows, 'phases': phases, 'mode': mode, 'role': role, 'roleName': role_name,
+        'queueName': QUEUE_NAMES.get(game.get('queueId'), '其他队列'),
         'champion': str(player.get('championId', '')), 'items': [str(int(value)) for i in range(7) if (value := number(stats, f'item{i}'))],
         'win': stats.get('win') if isinstance(stats.get('win'), bool) else None,
         'duration': seconds, 'date': str(game.get('gameCreationDate') or game.get('gameCreation') or ''),
@@ -151,12 +170,15 @@ def review_match(game, participant_id):
         'limitations': '本地赛后汇总观察，不是段位评分。队内位置职责不同；缺少事件时间线时，不推断具体团战、死亡原因或最优决策。'}
 
 
-def recent_summary(games, mode):
+def recent_summary(games, mode, role=None):
     observed = []
     for game in games:
         if mode_of(game) != mode or not game.get('participants') or len(game['participants']) != 1:
             continue  # History entries must be the scoped player's summary.
         participant = game['participants'][0]
+        # A lane-specific trend must not mix games where the position is unknown.
+        if role is not None and role_of(participant) != role:
+            continue
         stats = participant.get('stats') or {}
         if not isinstance(stats.get('win'), bool) or not number(game, 'gameDuration') or game['gameDuration'] < 600:
             continue
@@ -170,7 +192,9 @@ def recent_summary(games, mode):
 
 def markdown(report):
     m = report['metrics']
-    lines = ['# 我的对局复盘', '', f"模式：{report['mode']}；时长：{m['minutes']:.1f} 分钟", '', '## 优先改进', '']
+    lines = ['# 我的对局复盘', '',
+             f"队列：{report.get('queueName', '其他队列')}；分路：{report.get('roleName', '未公开分路')}；时长：{m['minutes']:.1f} 分钟",
+             '', '## 优先改进', '']
     lines += [f"- {t['title']}：{t['evidence']}。{t['action']}" for t in report['improvements']] or ['- 未触发基础检查项。']
     lines += ['', '## 做得较好', ''] + ['- ' + t for t in report['strengths']]
     lines += ['', '## 下一局目标', ''] + ['- ' + t for t in report['goals']]

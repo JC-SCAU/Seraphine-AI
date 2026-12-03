@@ -12,7 +12,9 @@ from app.components.game_icon import GameIcon
 from app.common.signals import signalBus
 from app.ai.guide import bundled_data, DATA
 from app.ai.guide_runtime import LocalGameTransport
-from app.ai.review import review_match, history_rows, identify_participant, recent_summary, markdown, demo_game, mode_of
+from app.ai.review import (review_match, history_rows, identify_participant, recent_summary,
+                           markdown, demo_game, mode_of, ranked_games, role_of,
+                           ROLE_NAMES, QUEUE_NAMES)
 from app.lol.connector import connector
 
 MODES = {'sr': '召唤师峡谷', 'aram': '大乱斗', 'mayhem': '海克斯大乱斗', 'mayhem_classic': '经典海斗', 'unknown': '其他模式'}
@@ -184,9 +186,9 @@ class AiInterface(SeraphineInterface):
             if not summoner or not summoner.get('puuid'):
                 raise ValueError('请先连接英雄联盟客户端。')
             payload = await self.transport.lcu(f"/lol-match-history/v1/products/lol/{summoner['puuid']}/matches?begIndex=0&endIndex=9")
-            games = history_rows(payload)
+            games = ranked_games(history_rows(payload))
             if not games:
-                raise ValueError('客户端暂未提供最近对局，稍后可刷新。')
+                raise ValueError('最近没有排位或灵活排位对局，稍后可刷新。')
             if generation != self.generation:
                 return
             self.summoner, self.games = summoner, games
@@ -197,7 +199,9 @@ class AiInterface(SeraphineInterface):
                 stats = participant.get('stats') or {}
                 result = '胜利' if stats.get('win') is True else '失败' if stats.get('win') is False else '结果未知'
                 icon = QIcon(str(DATA / 'images/champions' / (str(participant.get('championId', '')) + '.png')))
-                self.matches.addItem(f"{self.date_label(game)} · {MODES[mode_of(game)]} · {result}", icon=icon, userData=str(game.get('gameId')))
+                role_name = ROLE_NAMES.get(role_of(participant), '分路未知')
+                queue_name = QUEUE_NAMES.get(game.get('queueId'), '排位')
+                self.matches.addItem(f"{self.date_label(game)} · {queue_name} · {role_name} · {result}", icon=icon, userData=str(game.get('gameId')))
             self.matches.setCurrentIndex(0)
             self.matches.blockSignals(False)
             await self.load_match(str(games[0]['gameId']), generation)
@@ -251,8 +255,11 @@ class AiInterface(SeraphineInterface):
         self.export_button.setEnabled(True)
         self.hero.set_record('champions', self.references['champions'].get(report['champion']))
         result = '胜利' if report['win'] is True else '失败' if report['win'] is False else '结果未知'
-        self.heading.setText(('示例复盘 · ' if demo else '本局复盘 · ') + result)
-        self.match_info.setText(' · '.join(filter(None, (MODES[report['mode']], ROLES.get(report['role']), f"{report['metrics']['minutes']:.1f} 分钟", self.date_label(game)))))
+        role_name = report.get('roleName', '未公开分路')
+        self.heading.setText(('示例复盘 · ' if demo else '本局复盘 · ') + role_name + ' · ' + result)
+        self.match_info.setText(' · '.join(filter(None, (
+            report.get('queueName', '排位'), f'分路：{role_name}',
+            f"{report['metrics']['minutes']:.1f} 分钟", self.date_label(game)))))
         items = {**self.references.get('inventory', {}), **self.references['items']}
         for index, icon in enumerate(self.item_icons):
             icon.set_record('items', items.get(report['items'][index]) if index < len(report['items']) else None)
@@ -273,7 +280,7 @@ class AiInterface(SeraphineInterface):
                 icon.set_record('champions', self.references['champions'].get(row['champion']))
                 text.setText(('本人 · ' if row['own'] else '') + ' / '.join(value(row[k]) for k in ('kills', 'deaths', 'assists')) + ' · 伤害 ' + value(row['damage']) + ' · 占比 ' + value(row['damageShare'], percent=True))
                 bar.setValue(round((row['damageShare'] or 0)*1000))
-        trend = recent_summary(self.games, report['mode']) if not demo else None
+        trend = recent_summary(self.games, report['mode'], report['role']) if not demo else None
         self.trend.setText(f"最近 {trend['games']} 局同模式：{trend['wins']} 胜 {trend['games']-trend['wins']} 负 · 平均阵亡 {value(trend['averageDeaths'])}" if trend else '近期趋势：暂无足够的同模式历史记录。')
         self.limitations.setText(('短局 / 提前结束：不做常规节奏判断。\n' if report['incomplete'] else '') + report['limitations'])
         self.status.setText('示例数据 · 非真实战绩' if demo else '复盘已更新 · 只在本机分析，导出不包含玩家身份。')
