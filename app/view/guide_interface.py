@@ -471,7 +471,7 @@ class GuideInterface(SeraphineInterface):
                 for index, a in enumerate(augments["suggestions"][:4]):
                     reason = next((r for r in a["reasons"] if not r.startswith("公开登场率")), "结合英雄与已选强化比较。")
                     pairing = next((p for p in result['mayhemBoard']['current'] if p['id'] == a['id']), {})
-                    rows.append((("谨慎考虑 · " if a['cautions'] else "优先考虑 · " if index == 0 else "备选 · ") + a["name"], reason, a["description"], ("augments", a), pairing.get('items', [])))
+                    rows.append((("不优先 · " if a.get('priority') == 'low' else "谨慎考虑 · " if a['cautions'] else "优先考虑 · " if index == 0 else "备选 · ") + a["name"], reason, a["description"], ("augments", a), pairing.get('items', [])))
                 self.extra_card.show_rows(rows)
             elif result['mayhemBoard']['selected']:
                 self.extra_card.heading.setText('已选海克斯与配装')

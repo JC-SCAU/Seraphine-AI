@@ -297,11 +297,16 @@ class GuideService:
                 score += 6; matches.append("保护队友机制")
             if matches:
                 reasons.append("说明文本匹配" + "、".join(matches))
+            from app.ai.mayhem_builds import route_fit
+            fit = route_fit(augment, style)
+            score -= fit['penalty']
+            if fit['warning']:
+                reasons.insert(0, fit['warning'])
             # A tie-break hint, deliberately too small to override an actual recorded combo.
             if augment.get("pickRate") is not None:
                 score += min(3.0, augment["pickRate"] / 20)
                 reasons.append(f"公开登场率 {augment['pickRate']:.2f}%（不是胜率）")
-            results.append({**augment, "score": round(score, 2), "reasons": list(dict.fromkeys(reasons)) or ["缺少该英雄专属组合记录，仅展示静态机制"],
+            results.append({**augment, 'priority': fit['priority'], 'fitWarning': fit['warning'], "score": round(score, 2), "reasons": list(dict.fromkeys(reasons)) or ["缺少该英雄专属组合记录，仅展示静态机制"],
                             "cautions": list(dict.fromkeys(cautions)), "comboUrls": [c["url"] for c in relevant]})
         results.sort(key=lambda a: (-a["score"], a["name"]))
         known = [c for c in combos if set(c["augmentIds"]) <= selected_ids]

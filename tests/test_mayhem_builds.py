@@ -43,3 +43,26 @@ class MayhemBuildTests(unittest.TestCase):
         owned = next(i for i in pairs if i['id'] == '6653')
         self.assertTrue(owned['alreadyOwned'])
         self.assertNotIn('6653', [i['id'] for i in result['items']['candidates']])
+
+    def test_brand_scope_is_visible_only_as_a_low_priority_actual_offer(self):
+        result = self.service.analyze('63', mode='mayhem', offered=['scoped_weapons', 'infernal_conduit', 'jeweled_gauntlet'])
+        offers = result['augments']['suggestions']
+        scope = next(a for a in offers if a['id'] == 'scoped_weapons')
+        self.assertEqual(scope['priority'], 'low')
+        self.assertLess(scope['score'], 0)
+        self.assertEqual(offers[-1]['id'], 'scoped_weapons')
+        self.assertIn('不延长技能射程', scope['reasons'][0])
+        current = next(a for a in result['mayhemBoard']['current'] if a['id'] == 'scoped_weapons')
+        self.assertEqual(current['items'], [])
+        self.assertNotIn('scoped_weapons', {a['id'] for rows in result['mayhemBoard']['groups'].values() for a in rows})
+        self.assertEqual(affinity(scope, self.service.items['3115'], 'mage'), (0, []))
+        # A player's explicit attack-based route remains eligible; caster labels
+        # must not globally blacklist a useful attack-range augment for marksmen.
+        attack = self.service.analyze('222', mode='mayhem', offered=['scoped_weapons'], style='crit')
+        self.assertEqual(attack['augments']['suggestions'][0]['priority'], 'normal')
+
+    def test_selected_scope_does_not_reorder_brand_into_attack_speed_items(self):
+        plain = self.service.analyze('63', mode='mayhem')
+        selected = self.service.analyze('63', mode='mayhem', selected=['scoped_weapons'])
+        self.assertEqual([i['id'] for i in plain['items']['candidates']], [i['id'] for i in selected['items']['candidates']])
+        self.assertIn('不为它转攻速', selected['mayhemBoard']['selected'][0]['pairReason'])

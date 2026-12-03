@@ -1,8 +1,20 @@
 """Mechanic-based augment/equipment compatibility, never measured pair win rates."""
 import re
 
+ATTACK_RANGE_ONLY = {'scoped_weapons', 'scopier_weapons', 'scopiest_weapons'}
+
+
+def route_fit(augment, style):
+    """Range-only scopes extend attacks, not spell ranges. Don't infer an AA build."""
+    if augment['id'] in ATTACK_RANGE_ONLY and style in ('mage', 'support'):
+        return {'penalty': 12, 'priority': 'low',
+                'warning': '仅增加普攻射程，不延长技能射程；当前技能/保护路线不优先'}
+    return {'penalty': 0, 'priority': 'normal', 'warning': ''}
+
 
 def affinity(augment, item, style):
+    if route_fit(augment, style)['priority'] == 'low':
+        return 0, []  # A range-only augment must not turn an AP caster into an AS build.
     text = augment['description']
     tags = set(item.get('tags', []))
     description = item.get('description', '')
@@ -57,6 +69,7 @@ def make_board(service, champion, style, threats, mode, owned, gold, level, sele
     for augment in catalog + selected_rows:
         if augment['cautions'] or augment['rarity'] not in groups:
             continue
+        fit = route_fit(augment, style)
         pairings = []
         for item in equipment:
             bonus, reasons = affinity(augment, item, style)
@@ -79,10 +92,15 @@ def make_board(service, champion, style, threats, mode, owned, gold, level, sele
         tier = 'S' if score >= 20 else 'A' if score >= 6 else 'B'
         entry = {**augment, 'tier': tier, 'items': best,
             'pairReason': best[0]['pairReasons'][0] if best else '当前装备栏或商店条件下暂无可购买候选'}
+        if fit['priority'] == 'low':
+            entry.update(priority='low', pairReason=fit['warning'] + '；继续原有出装，不为它转攻速')
+            if augment['id'] not in selected_ids:
+                entry['items'] = []
         if augment['id'] in selected_ids:
             chosen.append(entry)
             continue
-        groups[augment['rarity']].append(entry)
+        if fit['priority'] != 'low':
+            groups[augment['rarity']].append(entry)
         if augment['id'] in offered:
             current.append(entry)
     return {'groups': {key: rows[:10] for key, rows in groups.items()}, 'current': current, 'selected': chosen,
