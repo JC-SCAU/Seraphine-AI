@@ -120,7 +120,7 @@ class GuideInterface(SeraphineInterface):
         split.addWidget(controls); split.addWidget(self.tabs)
         split.setStretchFactor(1, 1)
         split.setSizes([290, 800])
-        layout.addWidget(split)
+        layout.addWidget(split, 1)
         self.setWidget(root)
         self.setWidgetResizable(True)
         self.analyze_button.clicked.connect(self.analyze)
