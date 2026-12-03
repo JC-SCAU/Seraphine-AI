@@ -100,7 +100,8 @@ class DraftService:
         return paths
 
     def analyze(self, draft, dataset, full_dataset=None, role=None):
-        node = shutil.which("node")
+        bundled_node = ROOT / "node.exe"
+        node = str(bundled_node) if bundled_node.is_file() else shutil.which("node")
         if not node:
             raise RuntimeError("未找到 Node.js，请安装 Node.js 20 或更高版本")
         bridge = ROOT / "integration" / "dist" / "draftgap.cjs"
@@ -119,38 +120,8 @@ class DraftService:
 
 
 def review_match(game, participant_id):
-    """Deterministic metrics from the selected player's own match-detail response."""
-    player = next((p for p in game.get("participants", [])
-                   if p.get("participantId") == participant_id), None)
-    if not player:
-        raise ValueError("该对局中找不到指定 participantId")
-    seconds = game.get("gameDuration", 0)
-    if not isinstance(seconds, (int, float)) or seconds <= 0:
-        raise ValueError("缺少有效 gameDuration（秒）")
-    stats = player.get("stats", {})
-    minutes = seconds / 60
-    kills, deaths, assists = (stats.get(k, 0) for k in ("kills", "deaths", "assists"))
-    cs = stats.get("totalMinionsKilled", 0) + stats.get("neutralMinionsKilled", 0)
-    peers = [p for p in game["participants"] if p.get("teamId") == player.get("teamId")]
-    team_kills = sum(p.get("stats", {}).get("kills", 0) for p in peers)
-    team_damage = sum(p.get("stats", {}).get("totalDamageDealtToChampions", 0) for p in peers)
-    metrics = {"minutes": round(minutes, 1), "kda": round((kills + assists) / max(1, deaths), 2),
-               "deaths": deaths, "csPerMinute": round(cs / minutes, 2),
-               "visionPerMinute": round(stats.get("visionScore", 0) / minutes, 2),
-               "killParticipation": round((kills + assists) / team_kills, 3) if team_kills else None,
-               "damageShare": round(stats.get("totalDamageDealtToChampions", 0) / team_damage, 3) if team_damage else None}
-    tips = []
-    role = player.get("timeline", {}).get("role", "")
-    if metrics["csPerMinute"] < 5 and role != "DUO_SUPPORT":
-        tips.append("补刀偏少：下局优先记录漏掉的炮车与回城亏线；辅助位不使用该阈值。")
-    if deaths / minutes > 0.3:
-        tips.append("阵亡频率偏高：复盘每次阵亡前的视野、人数差和撤退路径。")
-    if metrics["visionPerMinute"] < 0.5:
-        tips.append("视野分偏低：围绕下一个资源提前布置视野，再与队友共同进入河道。")
-    if metrics["killParticipation"] is not None and metrics["killParticipation"] < 0.35:
-        tips.append("参团率偏低：检查边线收益是否足以交换队伍丢失的资源。")
-    return {"metrics": metrics, "tips": tips or ["未触发基础阈值；结合时间线检查资源交换和关键决策。"],
-            "limitations": "基础规则复盘；阈值不是段位评分，不能从汇总数据推断具体失误。"}
+    from app.ai.review import review_match as analyze_review
+    return analyze_review(game, participant_id)
 
 
 def local_coach(context, model):

@@ -1,5 +1,8 @@
 # coding:utf-8
 import os
+import sys
+if "--self-test" in sys.argv:
+    os.environ["QT_QPA_PLATFORM"] = "offscreen"
 os.chdir(os.path.dirname(os.path.abspath(__file__)))
 
 from PyQt5.QtGui import QFont
@@ -14,6 +17,9 @@ from app.view.main_window import MainWindow
 
 def main():
     args = sys.argv
+    if '--self-test' in args:
+        from scripts.check_package import check
+        return check(args[args.index('--self-test') + 1])
     if len(args) == 2 and args[1] in ['--version', '-v']:
         print(BETA or VERSION)
         return
@@ -52,7 +58,9 @@ def main():
 
     w = MainWindow()
     w.show()
-    QTimer.singleShot(400, lambda: w.checkAndSwitchTo(w.guideInterface))
+    QTimer.singleShot(400, lambda: w.checkAndSwitchTo(w.aiInterface if '--review' in args or '--review-demo' in args else w.guideInterface))
+    if '--review-demo' in args:
+        QTimer.singleShot(450, w.aiInterface.load_demo)
     if '--draft' in args:
         QTimer.singleShot(450, w.guideInterface.load_draft_example)
     if '--mayhem' in args:
@@ -66,4 +74,4 @@ def main():
 
 
 if __name__ == '__main__':
-    main()
+    sys.exit(main())

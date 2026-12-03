@@ -83,7 +83,6 @@ class MainWindow(FluentWindow):
         self.auxiliaryFuncInterface = AuxiliaryInterface(self)
         self.aiInterface = AiInterface(self)
         self.guideInterface = GuideInterface(self)
-        self.guideInterface.runtime.statisticsReady.connect(self.aiInterface.set_statistics_paths)
         self.settingInterface = SettingInterface(self)
 
         logger.critical("Seraphine interfaces initialized", TAG)

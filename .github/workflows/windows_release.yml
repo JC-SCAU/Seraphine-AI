@@ -1,0 +1,69 @@
+name: Windows Release
+on:
+  workflow_run:
+    workflows: [Seraphine AI checks]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: windows-release
+  cancel-in-progress: false
+jobs:
+  build-release:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push' &&
+       github.event.workflow_run.head_repository.full_name == github.repository)
+    runs-on: windows-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    env:
+      PYTHONIOENCODING: utf-8
+      RELEASE_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.RELEASE_SHA }}
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: python -m pip install -r requirements-build.txt
+      - name: Build and test standalone Windows app
+        run: python scripts/build_windows.py
+        env:
+          QT_QPA_PLATFORM: offscreen
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Seraphine-AI-Windows-x64
+          path: |
+            dist/Seraphine-AI-Windows-x64.zip
+            dist/SHA256SUMS.txt
+      - name: Publish downloadable release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: pwsh
+        run: |
+          $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          $tag = "v$version-build.${{ github.run_number }}"
+          $notes = @"
+          Windows x64 免安装版。下载 ZIP 后解压整个文件夹，双击 Seraphine-AI.exe。
+          已内置 Python、Qt、Node.js 和游戏图片，无需配置运行环境或手动导入数据。
+
+          提交：$env:RELEASE_SHA
+          发布前已通过源码检查与打包程序自检。SHA256SUMS.txt 可用于校验下载文件。
+          "@
+          $notes | Set-Content -LiteralPath release-notes.txt -Encoding utf8
+          gh release create $tag dist/Seraphine-AI-Windows-x64.zip dist/SHA256SUMS.txt --target $env:RELEASE_SHA --title "Seraphine AI $version · Build ${{ github.run_number }}" --notes-file release-notes.txt --latest
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

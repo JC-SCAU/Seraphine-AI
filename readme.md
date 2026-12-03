@@ -2,6 +2,28 @@
 
 基于 [Seraphine v1.1.4](https://github.com/ljszx/Seraphine/releases/tag/v1.1.4) 的 Windows 英雄联盟助手，整合 [DraftGap](https://github.com/vigovlugt/draftgap) 并增加自动对局建议、海斗强化分析和赛后复盘。独立社区开源分支，当前为源码预览版。
 
+## 下载与自动发布
+
+[下载最新 Windows x64 免安装版](https://github.com/JC-SCAU/Seraphine-AI/releases/latest/download/Seraphine-AI-Windows-x64.zip) · [全部 Release](https://github.com/JC-SCAU/Seraphine-AI/releases)
+
+解压完整文件夹，双击 **Seraphine-AI.exe**。下载包内置 Python、Qt、Node.js 和 1,276 张图片，无需安装开发环境、填写 token 或手动导入数据。请保留文件夹内的依赖文件。首次联网会自动加载当前英雄的公开统计。
+
+每次推送到 main，先运行 `Seraphine AI checks`；通过后 `Windows Release` 自动构建便携 ZIP，运行冻结程序自检，再发布独立的 `v版本-build.流水号` Release 与 SHA-256 校验文件。下载链接始终指向最新成功版本；检查或构建失败不会发布损坏包。也可在 Actions 手动执行 Windows Release。
+
+## v0.7：专注赛后复盘
+
+“统计与复盘”已彻底移除高级选人、手动数据导入和模型配置；DraftGap 继续在主界面自动工作。复盘不再订阅选人数据，切换游戏阶段不会覆盖已有报告。
+
+连接客户端后自动读取最近 10 局，可切换对局；结算后延迟刷新并重试尚未就绪的战绩。通过当前账号身份确认本人，不按第一个参与者猜测。复盘只在本机分析，不上传战绩或玩家标识。
+
+- **核心表现**：K/D/A、参团、队伍伤害占比、金币/分钟、补刀/分钟、十分钟阵亡次数；缺失值显示未知。
+- **优先改进与下局目标**：给出依据和可操作的复查步骤，区分普通峡谷、辅助和大乱斗；短局不做常规节奏判断。
+- **做得较好**：识别较高参与、在场时间和输出贡献，避免只列问题。
+- **阶段资源与队内贡献**：有分阶段补刀/金币/经验才显示，缺失时不编造关键事件；队内以头像、KDA、伤害及占比展示，不把职责差异当评分。
+- **同模式近期趋势和 Markdown 导出**：排除短局与不同模式，导出只含观察与建议，不含账号、玩家姓名或标识。
+
+“查看复盘示例”使用明确标注的合成数据，不默认显示假战绩。汇总指标不能证明某次阵亡、团战或决策的具体原因；完整实战复盘仍需玩家结合录像验证。
+
 ## v0.6：逐英雄、逐轮次的海克斯使用统计
 
 海斗页只展示出装与海克斯。检测到英雄后，自动从 [Mayhem Cache](https://mayhemcache.drawyoursword.lol/v1/health) 加载该英雄的 ARAMKit 使用数据，按当前版本和第 1/2/3/4 轮筛选；每个强化显示**该英雄的登场率、样本数、版本、日期**。缓存约 90 KB/英雄，每 6 小时更新，失败保留同版本缓存；不会一次下载全英雄大数据集，也不会上传玩家身份、战绩或图像。
@@ -35,7 +57,7 @@
 - **现在怎么打**：根据实际游戏时间、英雄路线与模式显示当前阶段的行动清单。
 - **阵容协作**：普通对局显示协作重点；海斗切换为独立的出装与强化搭配页。
 
-不需要填写英雄 ID、金币、装备或导入 JSON。主界面仅保留出装偏好和必要时的“校正”，详细机制、来源与限制放在“查看详细建议”。赛后“统计与复盘”默认显示复盘入口，旧版手动导入工具仍保留在高级选项中，主选人分析直接自动加载。
+不需要填写英雄 ID、金币、装备或导入 JSON。主界面仅保留出装偏好和必要时的“校正”，详细机制、来源与限制放在“查看详细建议”。赛后“统计与复盘”专注最近对局与改进建议，旧版高级选人和手动导入工具已移除。
 
 ## 自动识别什么
 
@@ -81,7 +103,7 @@ python -m venv .venv
 
 内置快照位于 `app/resource/guide/`。自动更新缓存在 `%APPDATA%/Seraphine-AI/references`，通过完整校验后原子切换；`manifest.json` 记录来源 URL、版本和原文件 SHA-256。数据归属和授权独立于代码 GPLv3，见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
 
-原 Seraphine 功能保留，原说明位于 [document/upstream-readme.md](document/upstream-readme.md)。上游自动安装更新关闭，避免覆盖本分支。Ollama 仍可在高级分析中选用，主助手完全不依赖它。
+原 Seraphine 功能保留，原说明位于 [document/upstream-readme.md](document/upstream-readme.md)。上游自动安装更新关闭，避免覆盖本分支。主助手和复盘均不依赖 Ollama。
 
 ## 验证
 

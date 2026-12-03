@@ -1,324 +1,281 @@
-import asyncio
-import json
+"""Local post-game review; draft analysis lives exclusively in the main guide."""
 from pathlib import Path
-
-from PyQt5.QtCore import QTimer
-from PyQt5.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QLabel, QLineEdit,
-                             QTextEdit, QFileDialog, QCheckBox, QSpinBox)
+from datetime import datetime
+from PyQt5.QtCore import Qt, QTimer
+from PyQt5.QtGui import QIcon
+from PyQt5.QtWidgets import QWidget, QVBoxLayout, QHBoxLayout, QGridLayout, QFileDialog
 from qasync import asyncSlot
-
-from app.common.qfluentwidgets import PushButton, ComboBox, TitleLabel, BodyLabel, TextEdit
+from app.common.qfluentwidgets import TitleLabel, SubtitleLabel, BodyLabel, StrongBodyLabel, PushButton, TransparentPushButton, ComboBox, ProgressBar
 from app.components.seraphine_interface import SeraphineInterface
+from app.components.animation_frame import CardWidget
+from app.components.game_icon import GameIcon
 from app.common.signals import signalBus
+from app.ai.guide import bundled_data, DATA
+from app.ai.guide_runtime import LocalGameTransport
+from app.ai.review import review_match, history_rows, identify_participant, recent_summary, markdown, demo_game, mode_of
 from app.lol.connector import connector
-from app.ai.service import (DraftService, ROOT, ROLE_NAMES, draft_from_session,
-                            format_draft, review_match, local_coach)
+
+MODES = {'sr': '召唤师峡谷', 'aram': '大乱斗', 'mayhem': '海克斯大乱斗', 'mayhem_classic': '经典海斗', 'unknown': '其他模式'}
+ROLES = {'top': '上单', 'jungle': '打野', 'middle': '中单', 'bottom': '下路', 'support': '辅助'}
+
+
+def body(text='', parent=None):
+    widget = BodyLabel(text, parent)
+    widget.setTextFormat(Qt.PlainText)
+    widget.setWordWrap(True)
+    return widget
+
+
+def value(number, percent=False):
+    if number is None:
+        return '暂无数据'
+    return f'{number:.0%}' if percent else f'{number:g}'
+
+
+class ReviewCard(CardWidget):
+    def __init__(self, title, parent=None):
+        super().__init__(parent)
+        self.setBorderRadius(6)
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(16, 14, 16, 14)
+        layout.addWidget(StrongBodyLabel(title, self))
+        self.text = body(parent=self)
+        layout.addWidget(self.text)
+        layout.addStretch()
+
+    def fill(self, text):
+        self.text.setText(text)
 
 
 class AiInterface(SeraphineInterface):
-    def __init__(self, parent=None):
+    def __init__(self, parent=None, transport=None):
         super().__init__(parent)
-        self.setObjectName("aiInterface")
-        self.service = DraftService()
-        self.dataset = None
-        self.full_dataset = None
-        self.context = None
-        self.generation = 0
-        self.pending_session = None
-        self.sync_warnings = []
-        self.unavailable = []
-        self.analysis_lock = asyncio.Lock()
-        self.demo = False
+        self.setObjectName('aiInterface')
+        self.transport = transport or LocalGameTransport(connector)
+        self.references = bundled_data()
+        self.context, self.games, self.summoner = None, [], {}
+        self.demo, self.busy, self.generation = False, False, 0
+        self.last_game_id, self.pending_end, self.end_retries = None, False, 0
         content = QWidget()
         layout = QVBoxLayout(content)
-        layout.setContentsMargins(24, 24, 24, 24)
-        layout.setSpacing(12)
-        title = QLabel("Seraphine AI · 选人 / 阵容 / 复盘")
-        title.setStyleSheet("font-size: 22px; font-weight: 600")
-        layout.addWidget(title)
-        note = QLabel("DraftGap 统计引擎 + Ollama 本地教练。统计建议仅供参考；不自动操作选人。")
-        note.setWordWrap(True)
-        layout.addWidget(note)
-        row = QHBoxLayout()
-        self.download_button = PushButton("下载 / 更新数据")
-        self.import_button = PushButton("导入 v5 数据集")
-        self.full_button = PushButton("导入 30 天数据")
-        self.demo_button = PushButton("体验演示数据")
-        for button in (self.download_button, self.import_button, self.full_button, self.demo_button):
-            row.addWidget(button)
-        layout.addLayout(row)
-        self.status = QLabel("尚未加载数据。可联网下载、导入本地数据，或体验明确标记的合成演示。")
-        self.status.setWordWrap(True)
+        layout.setContentsMargins(24, 20, 24, 20)
+        layout.setSpacing(14)
+        heading = QHBoxLayout()
+        heading.addWidget(TitleLabel('统计与复盘', content))
+        heading.addStretch()
+        self.demo_button = TransparentPushButton('查看复盘示例', content)
+        self.demo_button.clicked.connect(self.load_demo)
+        heading.addWidget(self.demo_button)
+        self.latest_button = PushButton('刷新最近对局', content)
+        self.latest_button.clicked.connect(self.review_latest)
+        heading.addWidget(self.latest_button)
+        layout.addLayout(heading)
+        controls = QHBoxLayout()
+        self.matches = ComboBox(content)
+        self.matches.setMinimumWidth(330)
+        self.matches.setPlaceholderText('连接客户端后自动读取最近对局')
+        self.matches.currentIndexChanged.connect(self.select_match)
+        controls.addWidget(self.matches, 1)
+        self.export_button = TransparentPushButton('导出本局复盘', content)
+        self.export_button.setEnabled(False)
+        self.export_button.clicked.connect(self.export_review)
+        controls.addWidget(self.export_button)
+        layout.addLayout(controls)
+        self.status = body('客户端连接后自动加载；对局结束后自动刷新，无需导入数据。', content)
         layout.addWidget(self.status)
-        self.sync = QCheckBox("实时同步客户端选人（召唤师峡谷常规选人）")
-        self.sync.setChecked(True)
-        layout.addWidget(self.sync)
-        self.ally = QLineEdit()
-        self.enemy = QLineEdit()
-        self.bans = QLineEdit()
-        for label, field, placeholder in (
-            ("己方", self.ally, "位置:英雄ID，例如 0:266,1:64（0上 1野 2中 3下 4辅）"),
-            ("敌方", self.enemy, "例如 2:103,3:222"),
-            ("已禁用", self.bans, "英雄ID，以逗号分隔")):
-            line = QHBoxLayout()
-            line.addWidget(QLabel(label))
-            field.setPlaceholderText(placeholder)
-            line.addWidget(field)
-            layout.addLayout(line)
-        row = QHBoxLayout()
-        self.role = ComboBox()
-        self.role.addItems(["所有空缺位置"] + ROLE_NAMES)
-        self.analyze_button = PushButton("分析阵容与选人")
-        row.addWidget(self.role)
-        row.addWidget(self.analyze_button)
-        layout.addLayout(row)
-        row = QHBoxLayout()
-        self.latest_button = PushButton("复盘我最近一局")
-        self.review_button = PushButton("导入对局 JSON 复盘")
-        self.participant = QSpinBox()
-        self.participant.setRange(1, 20)
-        row.addWidget(self.latest_button)
-        row.addWidget(self.review_button)
-        row.addWidget(QLabel("导入时 participantId"))
-        row.addWidget(self.participant)
-        layout.addLayout(row)
-        row = QHBoxLayout()
-        self.model = QLineEdit()
-        self.model.setPlaceholderText("Ollama 已安装的模型名，例如 qwen2.5:7b")
-        self.coach_button = PushButton("本地 AI 教练")
-        row.addWidget(self.model)
-        row.addWidget(self.coach_button)
-        layout.addLayout(row)
-        self.output = TextEdit()
-        self.output.setReadOnly(True)
-        self.output.setMinimumHeight(340)
-        layout.addWidget(self.output)
+        summary = CardWidget(content)
+        summary_layout = QHBoxLayout(summary)
+        summary_layout.setContentsMargins(18, 14, 18, 14)
+        self.hero = GameIcon(60, summary)
+        summary_layout.addWidget(self.hero)
+        titles = QVBoxLayout()
+        self.heading = SubtitleLabel('等待最近对局', summary)
+        self.match_info = body('选择一局后显示个人指标、队内贡献和下局目标。', summary)
+        titles.addWidget(self.heading)
+        titles.addWidget(self.match_info)
+        summary_layout.addLayout(titles, 1)
+        self.item_icons = [GameIcon(34, summary) for _ in range(7)]
+        for icon in self.item_icons:
+            summary_layout.addWidget(icon)
+        layout.addWidget(summary)
+        grid = QGridLayout()
+        self.metrics = {}
+        for index, (key, title) in enumerate((('kda', 'K / D / A'), ('killParticipation', '参团率'), ('damageShare', '队伍伤害占比'), ('goldPerMinute', '金币 / 分钟'), ('csPerMinute', '补刀 / 分钟'), ('deathsPer10Minutes', '阵亡 / 十分钟'))):
+            card = ReviewCard(title, content)
+            self.metrics[key] = card
+            card.fill('暂无数据')
+            grid.addWidget(card, index//3, index%3)
+            grid.setColumnStretch(index%3, 1)
+        layout.addLayout(grid)
+        advice = QGridLayout()
+        self.improvement = ReviewCard('优先改进', content)
+        self.strengths = ReviewCard('做得较好', content)
+        self.goals = ReviewCard('下一局目标', content)
+        self.timeline = ReviewCard('阶段资源观察', content)
+        for card, row, column in ((self.improvement, 0, 0), (self.strengths, 0, 1), (self.goals, 1, 0), (self.timeline, 1, 1)):
+            advice.addWidget(card, row, column)
+            card.fill('等待对局数据')
+        advice.setColumnStretch(0, 1)
+        advice.setColumnStretch(1, 1)
+        layout.addLayout(advice)
+        team = CardWidget(content)
+        column = QVBoxLayout(team)
+        column.setContentsMargins(16, 14, 16, 14)
+        column.addWidget(StrongBodyLabel('队内贡献 · 按对英雄伤害排列', team))
+        self.team_rows = []
+        for _ in range(5):
+            row = QWidget(team)
+            line = QHBoxLayout(row)
+            line.setContentsMargins(0, 3, 0, 3)
+            icon, text = GameIcon(34, row), body(parent=row)
+            bar = ProgressBar(row)
+            bar.setRange(0, 1000)
+            bar.setFixedWidth(130)
+            line.addWidget(icon)
+            line.addWidget(text, 1)
+            line.addWidget(bar)
+            column.addWidget(row)
+            row.hide()
+            self.team_rows.append((row, icon, text, bar))
+        layout.addWidget(team)
+        self.trend = body('近期趋势将在客户端提供历史记录后显示。', content)
+        layout.addWidget(self.trend)
+        self.limitations = body('队内五个位置职责不同，贡献名次不等于个人评分。', content)
+        layout.addWidget(self.limitations)
+        layout.addStretch()
         self.setWidget(content)
         self.setWidgetResizable(True)
-        self.timer = QTimer(self)
-        self.timer.setSingleShot(True)
-        self.timer.setInterval(900)
-        self.timer.timeout.connect(self.apply_session)
-        signalBus.champSelectChanged.connect(self.on_session)
+        self.end_timer = QTimer(self)
+        self.end_timer.setSingleShot(True)
+        self.end_timer.timeout.connect(self.review_latest)
         signalBus.gameStatusChanged.connect(self.on_phase)
-        signalBus.lolClientEnded.connect(lambda: self.on_phase("Disconnected"))
-        self.download_button.clicked.connect(self.download)
-        self.import_button.clicked.connect(lambda: self.import_dataset(False))
-        self.full_button.clicked.connect(lambda: self.import_dataset(True))
-        self.demo_button.clicked.connect(self.load_demo)
-        self.analyze_button.clicked.connect(self.analyze)
-        self.review_button.clicked.connect(self.import_review)
-        self.latest_button.clicked.connect(self.review_latest)
-        self.coach_button.clicked.connect(self.coach)
-        for field in (self.ally, self.enemy, self.bans):
-            field.textEdited.connect(self.manual_edit)
-        self.role.currentIndexChanged.connect(self.invalidate)
-
-        # Player-facing review first. Import/debug controls live behind an optional expander.
-        self.takeWidget()
-        layout.removeWidget(self.output)
-        outer = QWidget()
-        outer_layout = QVBoxLayout(outer)
-        outer_layout.setContentsMargins(24, 24, 24, 24)
-        outer_layout.setSpacing(14)
-        outer_layout.addWidget(TitleLabel("统计与复盘", outer))
-        outer_layout.addWidget(BodyLabel("对局结束后查看最近一局的表现与改进建议。", outer))
-        outer_layout.addWidget(self.latest_button)
-        advanced_button = PushButton("高级选人分析", outer)
-        outer_layout.addWidget(advanced_button)
-        content.hide()
-        outer_layout.addWidget(content)
-        outer_layout.addWidget(self.output, 1)
-        advanced_button.clicked.connect(lambda: content.setVisible(content.isHidden()))
-        self.setWidget(outer)
-        current = self.service.cache / "current-patch.json"
-        full = self.service.cache / "30-days.json"
-        if current.exists() and full.exists():
-            self.set_statistics_paths([str(current), str(full)])
-
-    def set_statistics_paths(self, paths):
-        self.dataset, self.full_dataset = paths
-        self.demo = False
-        self.invalidate()
-        self.status.setText("统计资料已自动载入。")
-        if self.pending_session:
-            self.timer.start()
-
-    def invalidate(self, *args):
-        self.generation += 1
-        self.context = None
-
-    def manual_edit(self, *args):
-        self.unavailable = []
-        self.sync_warnings = []
-        self.invalidate()
+        signalBus.lolClientStarted.connect(lambda _: self.end_timer.start(1200) if not self.demo else None)
+        signalBus.lolClientEnded.connect(self.client_ended)
 
     def on_phase(self, phase):
-        if phase != "ChampSelect":
-            self.timer.stop()
-            self.pending_session = None
-            if self.sync.isChecked():
-                self.ally.clear(); self.enemy.clear(); self.bans.clear()
-                self.sync_warnings = []
-                self.unavailable = []
-                self.invalidate()
-                self.output.setPlainText("选人阶段已结束或客户端已断开；等待新的选人数据。")
+        if phase == 'EndOfGame':
+            self.pending_end, self.end_retries = True, 0
+            self.end_timer.start(2500)
 
-    def on_session(self, event):
-        if self.sync.isChecked():
-            self.invalidate()
-            if event.get("eventType") == "Delete":
-                self.on_phase("None")
-                return
-            self.pending_session = event.get("data", event)
-            # Throttle continuous updates; do not reset the timer on every event.
-            if not self.timer.isActive():
-                self.timer.start()
-
-    @asyncSlot()
-    async def apply_session(self):
-        if not self.pending_session or not self.sync.isChecked():
-            return
-        draft, self.sync_warnings = draft_from_session(self.pending_session)
-        self.unavailable = draft["unavailable"]
-        self.pending_session = None
-        for field, key in ((self.ally, "ally"), (self.enemy, "enemy")):
-            field.setText(",".join(f"{p['role']}:{p['championKey']}" for p in draft[key]))
-        self.bans.setText(",".join(map(str, draft["bans"])))
-        self.invalidate()
-        if self.dataset:
-            await self.analyze()
-
-    @asyncSlot()
-    async def download(self):
-        self.download_button.setEnabled(False)
-        self.status.setText("正在下载当前版本和 30 天统计，首次加载可能较慢……")
-        try:
-            paths = await asyncio.to_thread(self.service.download)
-            self.dataset, self.full_dataset = paths
-            self.demo = False
-            self.invalidate()
-            self.status.setText("已加载在线统计；分析结果将显示数据日期。")
-        except Exception as exc:
-            self.status.setText(str(exc))
-        finally:
-            self.download_button.setEnabled(True)
-
-    def import_dataset(self, full):
-        path, _ = QFileDialog.getOpenFileName(self, "选择 DraftGap v5 JSON", "", "JSON (*.json)")
-        if path:
-            if full:
-                self.full_dataset = path
-            else:
-                self.dataset, self.full_dataset = path, None
-            self.demo = False
-            self.invalidate()
-            self.status.setText(f"已选择：{Path(path).name}；非演示数据由用户提供，分析时校验版本。")
-
-    def load_demo(self):
-        self.sync.setChecked(False)
-        self.timer.stop()
-        self.dataset = str(ROOT / "integration" / "demo-dataset.json")
-        self.full_dataset = None
-        self.demo = True
-        self.unavailable = []
-        self.sync_warnings = []
-        self.invalidate()
-        self.ally.setText("0:266,1:64")
-        self.enemy.setText("2:103,3:222")
-        self.bans.clear()
-        self.role.setCurrentIndex(3)
-        self.status.setText("演示模式：全部统计为合成数据，只用于功能验证，不可用于实战决策。")
-        self.analyze_button.click()
+    def client_ended(self):
+        self.end_timer.stop()
+        self.pending_end = False
+        self.status.setText('客户端已断开，已加载的复盘仍可查看和导出。')
 
     @staticmethod
-    def parse_team(text):
-        result = []
-        for part in text.split(","):
-            if part.strip():
-                role, champion = part.strip().split(":")
-                result.append({"role": int(role), "championKey": str(int(champion))})
-        return result
-
-    @asyncSlot()
-    async def analyze(self):
-        if not self.dataset:
-            self.status.setText("请先加载数据集。")
-            return
-        generation = self.generation
-        try:
-            draft = {"ally": self.parse_team(self.ally.text()), "enemy": self.parse_team(self.enemy.text()),
-                     "bans": [int(s.strip()) for s in self.bans.text().split(",") if s.strip()],
-                     "unavailable": self.unavailable}
-            role = self.role.currentIndex() - 1
-            async with self.analysis_lock:
-                if generation != self.generation:
-                    return
-                result = await asyncio.to_thread(self.service.analyze, draft, self.dataset,
-                                                self.full_dataset, None if role < 0 else role)
-            if generation != self.generation:
-                return
-            result["warnings"].extend(self.sync_warnings)
-            if not self.full_dataset:
-                result["warnings"].append("使用单个数据集估计搭配与克制；可导入独立 30 天数据改善估计。")
-            result["demo"] = self.demo
-            self.context = result
-            prefix = "【合成演示数据，禁止用于实战】\n\n" if self.demo else ""
-            self.output.setPlainText(prefix + format_draft(result))
-        except Exception as exc:
-            if generation == self.generation:
-                self.context = None
-                self.output.setPlainText(f"分析失败：{exc}")
-
-    def show_review(self, game, participant_id):
-        self.invalidate()
-        self.context = review_match(game, participant_id)
-        self.output.setPlainText(json.dumps(self.context, ensure_ascii=False, indent=2))
-
-    def import_review(self):
-        path, _ = QFileDialog.getOpenFileName(self, "导入 LCU 对局详情 JSON", "", "JSON (*.json)")
-        if path:
-            try:
-                self.show_review(json.loads(Path(path).read_text(encoding="utf-8")), self.participant.value())
-            except Exception as exc:
-                self.output.setPlainText(f"复盘失败：{exc}")
+    def date_label(game):
+        raw = game.get('gameCreationDate') or game.get('gameCreation')
+        if isinstance(raw, (int, float)):
+            return datetime.fromtimestamp(raw/1000).strftime('%m-%d %H:%M')
+        return str(raw or '时间未知').replace('T', ' ')[:16]
 
     @asyncSlot()
     async def review_latest(self):
+        if self.busy:
+            if self.pending_end:
+                self.end_timer.start(2000)
+            return
+        self.busy = True
         self.latest_button.setEnabled(False)
+        self.generation += 1
+        generation = self.generation
         try:
-            if connector.lcuSess is None:
-                raise RuntimeError("请先连接英雄联盟客户端")
-            summoner = await connector.getCurrentSummoner()
-            history = await connector.getSummonerGamesByPuuid(summoner["puuid"], 0, 0)
-            games = history.get("games", [])
+            summoner = await self.transport.lcu('/lol-summoner/v1/current-summoner')
+            if not summoner or not summoner.get('puuid'):
+                raise ValueError('请先连接英雄联盟客户端。')
+            payload = await self.transport.lcu(f"/lol-match-history/v1/products/lol/{summoner['puuid']}/matches?begIndex=0&endIndex=9")
+            games = history_rows(payload)
             if not games:
-                raise ValueError("没有可用的最近对局")
-            game = await connector.getGameDetailByGameId(games[0]["gameId"])
-            identity = next((i for i in game.get("participantIdentities", [])
-                             if i.get("player", {}).get("puuid") == summoner["puuid"]
-                             or i.get("player", {}).get("summonerId") == summoner.get("summonerId")), None)
-            if not identity:
-                raise ValueError("无法在最近对局确认本人身份；请导入 JSON 并指定 participantId")
-            self.show_review(game, identity["participantId"])
+                raise ValueError('客户端暂未提供最近对局，稍后可刷新。')
+            if generation != self.generation:
+                return
+            self.summoner, self.games = summoner, games
+            self.matches.blockSignals(True)
+            self.matches.clear()
+            for game in games:
+                participant = (game.get('participants') or [{}])[0]
+                stats = participant.get('stats') or {}
+                result = '胜利' if stats.get('win') is True else '失败' if stats.get('win') is False else '结果未知'
+                icon = QIcon(str(DATA / 'images/champions' / (str(participant.get('championId', '')) + '.png')))
+                self.matches.addItem(f"{self.date_label(game)} · {MODES[mode_of(game)]} · {result}", icon=icon, userData=str(game.get('gameId')))
+            self.matches.setCurrentIndex(0)
+            self.matches.blockSignals(False)
+            await self.load_match(str(games[0]['gameId']), generation)
         except Exception as exc:
-            self.output.setPlainText(f"复盘失败：{exc}")
+            self.status.setText(str(exc))
         finally:
+            self.busy = False
             self.latest_button.setEnabled(True)
+            if self.pending_end and self.end_retries < 3:
+                self.end_retries += 1
+                self.end_timer.start(5000)
 
     @asyncSlot()
-    async def coach(self):
-        if not self.context:
-            self.output.setPlainText("请先完成阵容分析或赛后复盘。")
+    async def select_match(self, index):
+        if index < 0 or not self.matches.currentData():
             return
-        generation = self.generation
-        context = self.context
-        self.coach_button.setEnabled(False)
+        self.generation += 1
         try:
-            answer = await asyncio.to_thread(local_coach, context, self.model.text())
-            if generation == self.generation and context is self.context:
-                self.output.append("\nAI 教练（模型生成建议）\n" + answer)
+            await self.load_match(self.matches.currentData(), self.generation)
         except Exception as exc:
-            self.output.append(f"\n本地模型不可用：{exc}。请先启动 Ollama 并安装所填模型。")
-        finally:
-            self.coach_button.setEnabled(True)
+            self.status.setText('本局暂不可用：' + str(exc))
+
+    async def load_match(self, game_id, generation):
+        game = await self.transport.lcu(f'/lol-match-history/v1/games/{game_id}')
+        if generation != self.generation:
+            return
+        if not game:
+            raise ValueError('客户端尚未提供本局详情。')
+        participant = identify_participant(game, self.summoner)
+        if participant is None:
+            raise ValueError('无法确认本局本人身份，未猜测玩家。')
+        previous = self.last_game_id
+        self.show_review(game, participant)
+        self.last_game_id = game_id
+        if game_id != previous:
+            self.pending_end = False
+
+    def show_review(self, game, participant_id, demo=False):
+        report = review_match(game, participant_id)
+        self.context, self.demo = report, demo
+        self.export_button.setEnabled(True)
+        self.hero.set_record('champions', self.references['champions'].get(report['champion']))
+        result = '胜利' if report['win'] is True else '失败' if report['win'] is False else '结果未知'
+        self.heading.setText(('示例复盘 · ' if demo else '本局复盘 · ') + result)
+        self.match_info.setText(' · '.join(filter(None, (MODES[report['mode']], ROLES.get(report['role']), f"{report['metrics']['minutes']:.1f} 分钟", self.date_label(game)))))
+        items = {**self.references.get('inventory', {}), **self.references['items']}
+        for index, icon in enumerate(self.item_icons):
+            icon.set_record('items', items.get(report['items'][index]) if index < len(report['items']) else None)
+        m = report['metrics']
+        self.metrics['kda'].fill(' / '.join(value(m[k]) for k in ('kills', 'deaths', 'assists')) + '\nKDA ' + value(m['kda']))
+        for key in self.metrics:
+            if key != 'kda':
+                self.metrics[key].fill(value(m[key], percent=key in ('killParticipation', 'damageShare')))
+        self.improvement.fill('\n\n'.join(f"{t['title']} · {t['evidence']}\n{t['action']}" for t in report['improvements']) or '未触发基础检查项；不代表没有改进空间，请结合职责复查关键选择。')
+        self.strengths.fill('\n\n'.join(report['strengths']) or '本局暂未识别出稳定的优势指标；避免仅凭一局下结论。')
+        self.goals.fill('\n\n'.join(f'{i+1}. {goal}' for i, goal in enumerate(report['goals'])))
+        phases = ['{}：{}'.format(p['period'], ' · '.join(f'{k} {v:g}' for k, v in p['values'].items())) for p in report['phases']]
+        self.timeline.fill('\n\n'.join(phases) if phases else '客户端未提供分阶段数据，不能从汇总数字重建具体事件。')
+        for index, (widget, icon, text, bar) in enumerate(self.team_rows):
+            widget.setVisible(index < len(report['team']))
+            if index < len(report['team']):
+                row = report['team'][index]
+                icon.set_record('champions', self.references['champions'].get(row['champion']))
+                text.setText(('本人 · ' if row['own'] else '') + ' / '.join(value(row[k]) for k in ('kills', 'deaths', 'assists')) + ' · 伤害 ' + value(row['damage']) + ' · 占比 ' + value(row['damageShare'], percent=True))
+                bar.setValue(round((row['damageShare'] or 0)*1000))
+        trend = recent_summary(self.games, report['mode']) if not demo else None
+        self.trend.setText(f"最近 {trend['games']} 局同模式：{trend['wins']} 胜 {trend['games']-trend['wins']} 负 · 平均阵亡 {value(trend['averageDeaths'])}" if trend else '近期趋势：暂无足够的同模式历史记录。')
+        self.limitations.setText(('短局 / 提前结束：不做常规节奏判断。\n' if report['incomplete'] else '') + report['limitations'])
+        self.status.setText('示例数据 · 非真实战绩' if demo else '复盘已更新 · 只在本机分析，导出不包含玩家身份。')
+
+    def load_demo(self):
+        self.generation += 1
+        self.show_review(demo_game(), 1, demo=True)
+
+    def export_review(self):
+        if not self.context:
+            return
+        path, _ = QFileDialog.getSaveFileName(self, '导出本局复盘', '我的对局复盘.md', 'Markdown (*.md)')
+        if path:
+            Path(path).write_text(('示例数据 · 非真实对局\n\n' if self.demo else '') + markdown(self.context), encoding='utf-8')
+            self.status.setText('复盘已保存到所选文件。')
