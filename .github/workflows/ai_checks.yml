@@ -28,6 +28,9 @@ jobs:
       - run: python scripts/smoke_guide_ui.py
         env:
           QT_QPA_PLATFORM: offscreen
+      - run: python scripts/smoke_draft_ui.py
+        env:
+          QT_QPA_PLATFORM: offscreen
       - name: Check Windows Chinese OCR when available
         run: |
           python scripts/check_ocr.py

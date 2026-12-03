@@ -34,3 +34,8 @@ Mode/position and roster collection uses the existing authenticated LCU connecti
 The optional card reader uses Windows.Media.Ocr (an installed Windows system component) and only captures the visible League of Legends game-process window. It sends no image to a remote provider and bundles no OCR model or third-party OCR code. Temporary input images are removed after local recognition. The card-layout matcher and temporal confirmation logic are original GPLv3 code.
 
 Original API tooltip text was additionally normalized into mechanics-only reference fields for control detection; unresolved values remain explicit placeholders. A non-purchasable inventory index recognizes transformed/earned equipment without recommending it as a direct shop purchase. Reference refresh never changes the copyright or attribution of the underlying data.
+
+
+## Game artwork (v0.4)
+
+Bundled champion and item icons come from Riot Data Dragon 16.23.1; Mayhem augment icons come from the Tencent KIWI metadata's small_Icon URLs. These are Riot/Tencent game assets, not GPL/MIT artwork. Exact source URLs and SHA-256 hashes for all 1,276 images are recorded in app/resource/guide/images/sources.json. They are retained solely as game-specific reference imagery; provider rights remain unchanged. scripts/sync_guide_images.py reproduces the asset snapshot. DraftGap public current-patch and 30-days datasets are downloaded to the user's local cache, not redistributed with this repository.

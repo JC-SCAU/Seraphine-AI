@@ -1,0 +1,99 @@
+"""Exercise automatic BP -> real bridge -> visible Fluent UI, using labelled test data."""
+import asyncio
+import os
+from pathlib import Path
+import sys
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
+from PyQt5.QtWidgets import QApplication
+from PyQt5.QtGui import QFont, QImage
+from unittest.mock import patch
+from app.components.game_icon import GameIcon
+from qasync import QEventLoop
+from app.view.guide_interface import GuideInterface
+from app.common.qfluentwidgets import setTheme, Theme, MessageBoxBase
+from app.ai.guide import DATA, bundled_data
+
+app = QApplication([])
+app.setFont(QFont('Microsoft YaHei', 10))
+loop = QEventLoop(app)
+asyncio.set_event_loop(loop)
+page = GuideInterface(auto_start=False)
+page.resize(1120, 840)
+page.show()
+
+
+async def wait_analysis():
+    for _ in range(100):
+        if page.runtime.draft_task and page.runtime.draft_task.done():
+            await page.runtime.draft_task
+            break
+        await asyncio.sleep(.03)
+    assert page.draft_panel.result, page.draft_panel.status.text()
+
+
+async def smoke():
+    runtime = page.runtime
+    runtime.tracker.from_gameflow({'phase': 'ChampSelect', 'gameData': {'queue': {'id': 420}}})
+    session = {'localPlayerCellId': 4, 'myTeam': [
+        {'cellId': 0, 'championId': 266, 'assignedPosition': 'top'},
+        {'cellId': 4, 'championId': 0, 'assignedPosition': 'middle'}],
+        'theirTeam': [{'championId': 99, 'assignedPosition': ''}],
+        'actions': [[{'type': 'ban', 'completed': True, 'championId': 81}]]}
+    runtime.set_draft_session(session)
+    runtime.publish()
+    fixture = str(DATA.parents[2] / 'integration/demo-dataset.json')
+    runtime.set_statistics([fixture, fixture])
+    await wait_analysis()
+    assert 'SYNTHETIC' in page.draft_panel.status.text()
+    assert page.draft_panel.body.isVisible()
+    assert all(icon.isVisible() for team in page.draft_panel.team_icons for icon in team)
+    assert page.draft_panel.team_icons[0][2].pixmap() is None
+    assert page.draft_panel.team_icons[0][0].pixmap() is not None
+    assert all('亚托克斯' not in row.title.text() for row in page.draft_panel.picks)
+    assert page.draft_panel.picks[0].icon.pixmap() is not None
+    assert '选入后' in page.draft_panel.picks[0].title.text()
+    assert '位置胜率' in page.draft_panel.picks[0].detail.text()
+    assert page.draft_panel.result['inferred']
+    assert not {'99', '81', '266'}.intersection(s['championKey'] for s in page.draft_panel.result['suggestions'])
+    page.draft_panel.role.setCurrentIndex(1)
+    await wait_analysis()
+    assert all(s['role'] == 0 for s in page.draft_panel.result['suggestions'])
+    # Construct both dialog bodies, inspect their real widgets, and avoid a
+    # nested modal event loop inside this async test. Native click was checked separately.
+    inspected = []
+    def inspect_dialog(dialog):
+        icons = [icon for icon in dialog.findChildren(GameIcon) if icon.pixmap() is not None and not icon.pixmap().isNull()]
+        assert len(icons) >= 3
+        inspected.append(dialog)
+        return 0
+    with patch.object(MessageBoxBase, 'exec', inspect_dialog):
+        page.show_candidate(page.draft_panel.result['suggestions'][0])
+        page.load_mayhem_example()
+        assert not page.hero_icon.pixmap().isNull()
+        assert not page.equipment_card.rows[0][0].icon.pixmap().isNull()
+        assert not page.extra_card.rows[0][0].icon.pixmap().isNull()
+        page.show_details()
+    assert len(inspected) == 2
+    for theme in (Theme.DARK, Theme.LIGHT):
+        setTheme(theme)
+        app.processEvents()
+        assert page.equipment_card.rows[0][0].icon.isVisible()
+    # Decode every bundled image; verifies complete offline coverage, not URLs alone.
+    count = 0
+    data = bundled_data()
+    for kind, records in (('champions', data['champions']), ('items', data['inventory']), ('augments', data['mayhem']['augments'])):
+        for key, record in records.items():
+            if not record.get('iconUrl'):
+                continue
+            path = DATA / 'images' / kind / (key + '.png')
+            assert not QImage(str(path)).isNull(), str(path)
+            count += 1
+    assert count == 1276, count
+    await runtime.close()
+    page.close()
+    print(f'Automatic DraftGap UI, role change, clickable hero advice, detail dialog, light/dark, {count} offline icons: passed')
+
+
+with loop:
+    loop.run_until_complete(smoke())

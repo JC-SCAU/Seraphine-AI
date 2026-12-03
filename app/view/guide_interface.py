@@ -1,18 +1,22 @@
+import asyncio
 from copy import deepcopy
 from PyQt5.QtCore import Qt, QTimer
+from PyQt5.QtGui import QIcon
 from PyQt5.QtWidgets import QWidget, QVBoxLayout, QHBoxLayout, QGridLayout, QSizePolicy
 from app.common.qfluentwidgets import (TitleLabel, SubtitleLabel, BodyLabel, CaptionLabel,
     StrongBodyLabel, TransparentPushButton, PushButton, ComboBox, LineEdit,
-    MessageBoxBase, TextEdit, RoundMenu, Action)
+    MessageBoxBase, TextEdit, RoundMenu, Action, ScrollArea)
 from app.components.seraphine_interface import SeraphineInterface
 from app.components.animation_frame import CardWidget
 from app.common.signals import signalBus
 from app.common.style_sheet import StyleSheet
 from app.lol.connector import connector
-from app.ai.guide import GuideService, STYLES, tokens
+from app.ai.guide import GuideService, STYLES, tokens, DATA
 from app.ai.game_context import GameContext, MODE_NAMES, PHASE_NAMES
 from app.ai.guide_runtime import GuideRuntime, LocalGameTransport
 from app.ai.reference_store import ReferenceStore
+from app.components.game_icon import GameIcon
+from app.view.draft_panel import DraftPanel
 
 ROLE_NAMES = ["上单", "打野", "中单", "下路", "辅助"]
 
@@ -38,7 +42,13 @@ class AdviceCard(CardWidget):
         self.rows = []
         for _ in range(3):
             row = QWidget(self)
-            column = QVBoxLayout(row)
+            row_layout = QHBoxLayout(row)
+            row_layout.setContentsMargins(0, 0, 0, 0)
+            icon = GameIcon(44, row)
+            row_layout.addWidget(icon)
+            row.icon = icon
+            column = QVBoxLayout()
+            row_layout.addLayout(column, 1)
             column.setContentsMargins(0, 2, 0, 2)
             column.setSpacing(3)
             title_label, text_label = label(parent=row, strong=True), label(parent=row)
@@ -52,6 +62,8 @@ class AdviceCard(CardWidget):
         for index, (widget, title, text) in enumerate(self.rows):
             widget.setVisible(index < len(rows))
             if index < len(rows):
+                icon = rows[index][3] if len(rows[index]) > 3 else (None, None)
+                widget.icon.set_record(*icon)
                 title.setText(rows[index][0])
                 text.setText(rows[index][1])
                 text.setToolTip(rows[index][2] if len(rows[index]) > 2 else "")
@@ -71,7 +83,7 @@ class CorrectionDialog(MessageBoxBase):
             self.role.addItem(name, userData=index)
         self.hero.addItem("自动识别本人英雄", userData=None)
         for c in sorted(page.service.champions.values(), key=lambda c: c["id"]):
-            self.hero.addItem(f"{c['title']} · {c['name']}", userData=c["key"])
+            self.hero.addItem(f"{c['title']} · {c['name']}", icon=QIcon(str(DATA / "images/champions" / (c["key"] + ".png"))), userData=c["key"])
         self.offers = LineEdit(self)
         self.offers.setPlaceholderText("留空自动识别；必要时填写本轮强化名称")
         for title, field in (("模式", self.mode), ("分路", self.role), ("英雄 / 离线查询", self.hero), ("海克斯选项", self.offers)):
@@ -120,12 +132,22 @@ class GuideInterface(SeraphineInterface):
         self.context_card.setBorderRadius(6)
         context_layout = QHBoxLayout(self.context_card)
         context_layout.setContentsMargins(18, 14, 18, 14)
+        self.hero_icon = GameIcon(64, self.context_card)
+        context_layout.addWidget(self.hero_icon)
         names = QVBoxLayout()
         names.setSpacing(4)
         self.hero_name = SubtitleLabel("等待英雄联盟客户端", self.context_card)
         self.match_info = label("连接后会自动识别模式、英雄与分路。", self.context_card)
         names.addWidget(self.hero_name)
         names.addWidget(self.match_info)
+        owned_strip = QHBoxLayout()
+        owned_strip.setSpacing(4)
+        self.owned_icons = [GameIcon(26, self.context_card) for _ in range(6)]
+        self.selected_icons = [GameIcon(26, self.context_card) for _ in range(6)]
+        for icon in self.owned_icons + self.selected_icons:
+            owned_strip.addWidget(icon)
+        owned_strip.addStretch()
+        names.addLayout(owned_strip)
         context_layout.addLayout(names, 1)
         self.live_info = label(parent=self.context_card)
         self.live_info.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
@@ -134,6 +156,12 @@ class GuideInterface(SeraphineInterface):
         self.correction_button.clicked.connect(self.correct)
         context_layout.addWidget(self.correction_button)
         self.layout.addWidget(self.context_card)
+        self.draft_panel = DraftPanel(self.service.champions, root)
+        self.draft_panel.roleChanged.connect(self.draft_role_changed)
+        self.draft_panel.championClicked.connect(self.show_candidate)
+        self.runtime.draftReady.connect(self.on_draft_result)
+        self.runtime.draftStatus.connect(self.on_draft_status)
+        self.layout.addWidget(self.draft_panel)
         preferences = QHBoxLayout()
         self.focus_text = label("进入选人后自动生成本局建议。", root)
         preferences.addWidget(self.focus_text, 1)
@@ -176,14 +204,57 @@ class GuideInterface(SeraphineInterface):
         if auto_start:
             QTimer.singleShot(0, self.runtime.start)
 
+    def draft_role_changed(self, role):
+        self.runtime.draft_role = role
+        self.runtime.request_draft()
+        if self.preview and self.context.get('phase') == 'ChampSelect':
+            self.runtime.schedule(self.preview_draft())
+
+    def show_candidate(self, item):
+        ctx = self.effective_context()
+        result = self.service.analyze(item['championKey'], ctx.get('enemies', []), role=item['role'], mode='sr')
+        champion = result['champion']
+        dialog = MessageBoxBase(self.window())
+        title_row = QHBoxLayout()
+        icon = GameIcon(56, dialog)
+        icon.set_record('champions', champion)
+        title_row.addWidget(icon)
+        title_row.addWidget(SubtitleLabel(ROLE_NAMES[item['role']] + ' · 英雄建议', dialog))
+        dialog.viewLayout.addLayout(title_row)
+        dialog.viewLayout.addWidget(label(f"位置胜率 {item['championWinrate']:.1%} · 选入后阵容估计 {item['winrate']:.1%} · 样本 {item['games']:,} 场", dialog))
+        card = AdviceCard('推荐出装方向', dialog)
+        card.show_rows([(i['name'], '；'.join(i['reasons'][:2]), i['description'], ('items', i)) for i in result['items']['candidates'][:3]])
+        dialog.viewLayout.addWidget(card)
+        for phase in result['phases']:
+            dialog.viewLayout.addWidget(label(phase['phase'] + '：' + '；'.join(phase['actions'][:2]), dialog))
+        dialog.widget.setMinimumWidth(680)
+        dialog.yesButton.setText('返回选人')
+        dialog.cancelButton.hide()
+        dialog.exec()
+
+    def on_draft_result(self, result):
+        if not self.preview:
+            self.draft_panel.show_result(result)
+
+    def on_draft_status(self, status):
+        if not self.preview:
+            if self.draft_panel.result and status == '选人变化后自动重新计算':
+                return
+            if status.startswith('正在根据'):
+                self.draft_panel.reset()
+            self.draft_panel.status.setText(status)
+
     def client_changed(self):
         self.runtime.tracker.summoner = {}
         self.runtime.on_disconnect()
         self.runtime.request_refresh()
 
     def on_context(self, snapshot):
-        if self.preview and snapshot.get("champion") and snapshot.get("connected"):
+        if self.preview and snapshot.get("connected") and (snapshot.get("champion") or snapshot.get('phase') == 'ChampSelect'):
             self.preview = False
+            self.draft_panel.reset()
+            self.runtime.draft_signature = None
+            self.runtime.request_draft()
             self.resume_button.hide()
         if self.preview:
             return
@@ -197,6 +268,7 @@ class GuideInterface(SeraphineInterface):
 
     def on_references(self, data):
         self.service = GuideService(data)
+        self.draft_panel.champions = self.service.champions
         self.data_status.setText("资料已自动更新")
         self.render_context()
 
@@ -221,6 +293,23 @@ class GuideInterface(SeraphineInterface):
         if not hasattr(self, "equipment_card"):
             return
         ctx = self.effective_context()
+        self.draft_panel.setVisible(ctx.get('mode') in (None, 'sr'))
+        self.draft_panel.set_phase(ctx.get('phase'))
+        if ctx.get('phase') in ('None', 'Lobby', 'Matchmaking', 'EndOfGame') and self.draft_panel.result:
+            self.draft_panel.reset()
+        self.hero_icon.set_record('champions', self.service.champions.get(str(ctx.get('champion'))))
+        for i, icon in enumerate(self.owned_icons):
+            owned = ctx.get('owned', [])
+            icon.set_record('items', self.service.items.get(str(owned[i])) if i < len(owned) else None)
+        for i, icon in enumerate(self.selected_icons):
+            selected = ctx.get('selected', [])
+            record = None
+            if i < len(selected):
+                try:
+                    record = self.service.augments([selected[i]], 'KIWI_JADE' if ctx.get('mode') == 'mayhem_classic' else 'KIWI')[0]
+                except (ValueError, IndexError):
+                    pass
+            icon.set_record('augments', record)
         self.last_error = None
         self.sync_status.setText("示例预览 · 模拟对局" if self.preview else "实时同步中" if ctx.get("live") else "自动同步已开启")
         self.hero_name.setText("等待英雄联盟客户端" if not ctx.get("connected") else "等待选择英雄")
@@ -236,12 +325,12 @@ class GuideInterface(SeraphineInterface):
             values.append(f"{seconds//60:02}:{seconds%60:02}")
         self.live_info.setText(" · ".join(values))
         if not ctx.get("champion"):
-            self.focus_text.setText("进入选人后自动生成建议；游戏中自动刷新购买与打法。")
+            self.focus_text.setText("点击推荐英雄查看出装与打法。" if ctx.get("phase") == "ChampSelect" and mode == "sr" else "进入选人后自动生成建议；游戏中自动刷新购买与打法。")
             self.waiting("检测到本人英雄后，自动准备本局出装。")
             return
         try:
             own = self.service.champion(ctx["champion"])
-            self.hero_name.setText(own["title"] + (" · 预选" if ctx.get("hover") else ""))
+            self.hero_name.setText("预选英雄建议" if ctx.get("hover") else "本局对局建议")
             if mode not in MODE_NAMES:
                 self.waiting("当前模式暂不提供出装建议。" if ctx.get("unsupported_mode") else "正在确认本局模式，避免使用不适用的装备与海克斯。")
                 return
@@ -278,7 +367,7 @@ class GuideInterface(SeraphineInterface):
             if ctx.get("gold") is not None:
                 cost = "装备栏已满，需先考虑替换" if item.get("spaceBlocked") else "现在可合成" if item["affordable"] else f"再攒 {max(0, item['remainingCost'] - ctx['gold'])} 金币"
             reason = next((t for t in item["reasons"][1:] if not t.startswith("利用已有组件")), item["reasons"][0])
-            rows.append((item["name"] + "  ·  " + cost, reason, item["description"]))
+            rows.append((item["name"] + "  ·  " + cost, reason, item["description"], ("items", item)))
         self.equipment_card.show_rows(rows or [("当前装备已成形", "结合实际交战情况，考虑替换防御或穿透装备。")])
         threats = list(result["enemies"])
         enemy_roles = ctx.get("enemy_roles", {})
@@ -292,7 +381,7 @@ class GuideInterface(SeraphineInterface):
                 tip = f"注意 {spell['key']} · {spell['name']}；关键控制交出后再换血或进场。"
             else:
                 tip = tips[0] if tips else "先确认对方关键技能与队友位置，再决定交战。"
-            rows.append((enemy["title"], tip, "\n".join(tips)))
+            rows.append(("对线重点" if enemy_roles.get(enemy["key"]) == ctx.get("role") and ctx.get("role") is not None else "敌方威胁", tip, "\n".join(tips), ("champions", enemy)))
         self.opponent_card.show_rows(rows or [("对手尚未公开", "进入游戏后自动补全，不根据未公开信息推测。")])
         seconds = ctx.get("game_time")
         if seconds is None:
@@ -311,7 +400,7 @@ class GuideInterface(SeraphineInterface):
                 rows = []
                 for index, a in enumerate(augments["suggestions"][:3]):
                     reason = next((r for r in a["reasons"] if not r.startswith("公开登场率")), "结合英雄与已选强化比较。")
-                    rows.append((("优先考虑 · " if index == 0 else "备选 · ") + a["name"], reason, a["description"]))
+                    rows.append((("优先考虑 · " if index == 0 else "备选 · ") + a["name"], reason, a["description"], ("augments", a)))
                 self.extra_card.show_rows(rows)
             else:
                 hint = "卡片出现时会在本机自动识别并比较，无需输入名称。"
@@ -333,19 +422,47 @@ class GuideInterface(SeraphineInterface):
         dialog = CorrectionDialog(self)
         if dialog.exec():
             self.overrides = {"mode": dialog.mode.currentData(), "role": dialog.role.currentData(), "champion": dialog.hero.currentData(), "offered": tokens(dialog.offers.text())}
+            if dialog.role.currentData() is not None:
+                self.draft_panel.role.setCurrentIndex(dialog.role.currentData() + 1)
             self.render_context()
 
     def show_preview_menu(self):
         menu = RoundMenu(parent=self)
+        menu.addAction(Action("DraftGap 选人预览", triggered=self.load_draft_example))
         menu.addAction(Action("峡谷对局预览", triggered=self.load_sr_example))
         menu.addAction(Action("海斗对局预览", triggered=self.load_mayhem_example))
         menu.exec(self.preview_button.mapToGlobal(self.preview_button.rect().bottomLeft()))
 
     def preview_context(self, snapshot):
         self.preview, self.overrides = True, {}
+        self.draft_panel.reset()
         self.context = {**GameContext().__dict__, **snapshot}
         self.resume_button.show()
         self.render_context()
+
+    def load_draft_example(self):
+        self.preview_context({"connected": True, "phase": "ChampSelect", "mode": "sr", "role": 2,
+            "allies": ["266", "64", "222", "412"], "enemies": ["238", "99", "104"], "champion": None})
+        self.draft_panel.reset()
+        self.draft_panel.status.setText("示例阵容 · 正在加载真实公开统计…")
+        self.runtime.schedule(self.preview_draft())
+
+    async def preview_draft(self):
+        from app.ai.service import DraftService
+        role = self.draft_panel.role.currentData() if self.draft_panel.role.currentData() is not None else 2
+        try:
+            service = DraftService()
+            paths = await asyncio.to_thread(service.download)
+            result = await asyncio.to_thread(service.analyze, {
+                "ally": [{"role": role, "championKey": key} for role, key in ((0, "266"), (1, "64"), (3, "222"), (4, "412"))],
+                "unknownEnemy": ["238", "99", "104"], "bans": ["157", "350"], "role": role, "replaceRole": True}, *paths)
+            result['role'] = role
+            current_role = self.draft_panel.role.currentData() if self.draft_panel.role.currentData() is not None else 2
+            if self.preview and self.context.get('phase') == 'ChampSelect' and role == current_role:
+                self.draft_panel.show_result(result)
+                self.draft_panel.status.setText("示例阵容 · 真实统计 " + result['date'][:10])
+        except Exception as exc:
+            self.draft_panel.status.setText("公开统计暂不可用：" + str(exc)[:100])
 
     def load_sr_example(self):
         self.preview_context({"connected": True, "phase": "InProgress", "mode": "sr", "champion": "103", "role": 2,
@@ -359,6 +476,9 @@ class GuideInterface(SeraphineInterface):
 
     def resume_auto(self):
         self.preview, self.overrides = False, {}
+        self.draft_panel.reset()
+        self.runtime.draft_signature = None
+        self.runtime.request_draft()
         self.resume_button.hide()
         self.context = self.runtime.tracker.snapshot()
         self.render_context()
@@ -370,18 +490,33 @@ class GuideInterface(SeraphineInterface):
         result = self.result
         dialog = MessageBoxBase(self.window())
         dialog.viewLayout.addWidget(SubtitleLabel("本局详细建议", dialog))
-        text = TextEdit(dialog)
-        text.setReadOnly(True)
-        lines = ["以下是可替代的出装候选，不是应同时购买的六件套。", ""]
-        for item in result["items"]["candidates"][:6]:
-            lines += [item["name"], "；".join(item["reasons"]), item["description"], ""]
-        for threat in result["enemies"]:
-            lines += ["应对 " + threat["champion"]["title"], *[tip for tip in threat["champion"]["enemyTips"] if not (threat["champion"]["id"] == "Aatrox" and "复活" in tip)], ""]
-        manifest = result["manifest"]
-        lines += [f"资料版本：Riot {manifest['ddragonVersion']} / 海斗 {manifest['mayhemPatch']}", "Data: arammayhem.com (CC BY 4.0) · https://arammayhem.com/data/", *result["limitations"]]
-        text.setPlainText("\n".join(lines))
-        text.setMinimumSize(620, 440)
-        dialog.viewLayout.addWidget(text)
+        scroll = ScrollArea(dialog)
+        scroll.setWidgetResizable(True)
+        scroll.setMinimumSize(680, 470)
+        content = QWidget(scroll)
+        column = QVBoxLayout(content)
+        column.setSpacing(12)
+        column.addWidget(label('以下是可替代的候选，结合本局选择出装。', content))
+        candidates = result['items']['candidates'][:6]
+        for index in range(0, len(candidates), 3):
+            card = AdviceCard('装备候选', content)
+            card.show_rows([(i['name'], '；'.join(i['reasons']), i['description'], ('items', i)) for i in candidates[index:index+3]])
+            column.addWidget(card)
+        threats = result['enemies']
+        for index in range(0, len(threats), 3):
+            card = AdviceCard('对手与克制', content)
+            card.show_rows([('应对要点', '；'.join(t['champion']['enemyTips']), '', ('champions', t['champion'])) for t in threats[index:index+3]])
+            column.addWidget(card)
+        if result['augments'] and result['augments']['offeredOnly']:
+            card = AdviceCard('本轮海克斯', content)
+            card.show_rows([(a['name'], '；'.join(a['reasons']), a['description'], ('augments', a)) for a in result['augments']['suggestions'][:3]])
+            column.addWidget(card)
+        for phase in result['phases']:
+            column.addWidget(label(phase['phase'] + '：' + '；'.join(phase['actions']), content))
+        manifest = result['manifest']
+        column.addWidget(label(f"资料：Riot {manifest['ddragonVersion']} / 海斗 {manifest['mayhemPatch']}\nData: arammayhem.com (CC BY 4.0) · https://arammayhem.com/data/\n" + '\n'.join(result['limitations']), content))
+        scroll.setWidget(content)
+        dialog.viewLayout.addWidget(scroll)
         dialog.yesButton.setText("知道了")
         dialog.cancelButton.hide()
         dialog.exec()

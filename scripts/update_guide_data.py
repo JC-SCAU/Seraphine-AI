@@ -1,7 +1,7 @@
 """Fetch public reference data and emit a small, attributed offline snapshot.
 
 Usage: python scripts/update_guide_data.py [--raw-dir path] [--refresh]
-No player records, keys, images, or machine learning weights are downloaded.
+No player records, keys, or machine learning weights are downloaded.
 """
 import argparse
 from datetime import datetime, timezone
@@ -50,6 +50,7 @@ def build(raw_dir, target, refresh=False):
     for champion in raw_champions["data"].values():
         champions[champion["key"]] = {
             "id": champion["id"], "key": champion["key"], "name": champion["name"],
+            "iconUrl": f"https://ddragon.leagueoflegends.com/cdn/{version}/img/champion/{champion['image']['full']}",
             "title": champion["title"], "tags": champion["tags"], "stats": champion["stats"],
             "allyTips": [plain(t).lstrip("- ") for t in champion["allytips"]],
             "enemyTips": [plain(t).lstrip("- ") for t in champion["enemytips"]],
@@ -61,7 +62,7 @@ def build(raw_dir, target, refresh=False):
     items = {}
     inventory = {}
     for key, item in raw_items["data"].items():
-        inventory[key] = {"id": key, "name": item["name"], "cost": item.get("gold", {}).get("total", 0),
+        inventory[key] = {"id": key, "iconUrl": f"https://ddragon.leagueoflegends.com/cdn/{version}/img/item/{item['image']['full']}", "name": item["name"], "cost": item.get("gold", {}).get("total", 0),
                           "tags": item.get("tags", []), "stats": item.get("stats", {}),
                           "from": item.get("from", []), "into": item.get("into", []),
                           "specialRecipe": item.get("specialRecipe"), "purchasable": False}
@@ -69,7 +70,7 @@ def build(raw_dir, target, refresh=False):
             continue
         if not (item.get("maps", {}).get("11") or item.get("maps", {}).get("12")):
             continue
-        items[key] = {"id": key, "name": item["name"], "description": plain(item["description"]),
+        items[key] = {"id": key, "iconUrl": f"https://ddragon.leagueoflegends.com/cdn/{version}/img/item/{item['image']['full']}", "name": item["name"], "description": plain(item["description"]),
                       "cost": item["gold"]["total"], "tags": item.get("tags", []), "stats": item.get("stats", {}),
                       "maps": item.get("maps", {}), "from": item.get("from", []), "into": item.get("into", []),
                       "requiredChampion": item.get("requiredChampion"), "requiredAlly": item.get("requiredAlly"),
@@ -85,6 +86,7 @@ def build(raw_dir, target, refresh=False):
         text = plain(row.get("desc") or row.get("tooltip", ""))
         text = re.sub(r"(?:已造成|已获得|已提供|已吸收|已治疗)[^\n]*@f\d+@", "", text).strip()
         augments[key] = {"id": key, "gameId": row["augmentID"], "name": row["name_cn"],
+                         "iconUrl": row.get("small_Icon") or row.get("large_Icon"),
                          "rarity": row.get("level", "").removeprefix("k").lower(), "pools": pools,
                          "description": re.sub(r"@[^@]+@", "[客户端动态数值]", text),
                          "pickRate": stat.get("pickRate"), "retiredPatch": stat.get("retiredPatch"),
@@ -100,7 +102,7 @@ def build(raw_dir, target, refresh=False):
                             for c in exports["champions"]["rows"]],
               "items": [{"id": str(i["gameItemId"]), "name": i["name"]["zh-CN"],
                          "cost": i["cost"], "category": i["category"]} for i in exports["items"]["rows"]]}
-    manifest = {"schemaVersion": 1, "contentVersion": 2, "generatedAt": datetime.now(timezone.utc).isoformat(),
+    manifest = {"schemaVersion": 1, "contentVersion": 3, "generatedAt": datetime.now(timezone.utc).isoformat(),
                 "ddragonVersion": version, "mayhemPatch": mayhem["meta"]["patch"],
                 "statsDate": mayhem["meta"]["statsDate"], "sources": sources,
                 "counts": {"champions": len(champions), "items": len(items),

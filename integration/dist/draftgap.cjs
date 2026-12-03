@@ -475,71 +475,17 @@ function analyzeDraftExtra(dataset, fullDataset, team, enemy, config) {
   };
 }
 
-// third_party/draftgap/packages/core/src/models/dataset/Dataset.ts
-function removeRankBias(dataset) {
-  function getNewWins(wins, games, rankRating2) {
-    return ratingToWinrate(winrateToRating(wins / games) - rankRating2) * games;
-  }
-  const rankWins = Object.values(dataset.championData).reduce(
-    (sum, champion) => sum + Object.values(champion.statsByRole).reduce(
-      (sum2, stats) => sum2 + stats.wins,
-      0
-    ),
-    0
-  );
-  const rankGames = Object.values(dataset.championData).reduce(
-    (sum, champion) => sum + Object.values(champion.statsByRole).reduce(
-      (sum2, stats) => sum2 + stats.games,
-      0
-    ),
-    0
-  );
-  const rankWinrate = rankWins / rankGames;
-  const rankRating = winrateToRating(rankWinrate);
-  for (const championData of Object.values(dataset.championData)) {
-    for (const roleData of Object.values(championData.statsByRole)) {
-      roleData.wins = getNewWins(
-        roleData.wins,
-        roleData.games,
-        rankRating
-      );
-      for (const matchupData of Object.values(roleData.matchup)) {
-        for (const matchupRoleData of Object.values(matchupData)) {
-          matchupRoleData.wins = getNewWins(
-            matchupRoleData.wins,
-            matchupRoleData.games,
-            rankRating
-          );
-        }
-      }
-      for (const duoData of Object.values(roleData.synergy)) {
-        for (const duoRoleData of Object.values(duoData)) {
-          duoRoleData.wins = getNewWins(
-            duoRoleData.wins,
-            duoRoleData.games,
-            rankRating
-          );
-        }
-      }
-      for (const timeStats of Object.values(roleData.statsByTime)) {
-        timeStats.wins = getNewWins(
-          timeStats.wins,
-          timeStats.games,
-          rankRating
-        );
-      }
-    }
-  }
-}
-
 // integration/draftgap.ts
 function run(input) {
   const dataset = JSON.parse((0, import_node_fs.readFileSync)(input.datasetPath, "utf8"));
   const full = input.fullDatasetPath && input.fullDatasetPath !== input.datasetPath ? JSON.parse((0, import_node_fs.readFileSync)(input.fullDatasetPath, "utf8")) : dataset;
   for (const data of /* @__PURE__ */ new Set([dataset, full])) {
-    if (data.version !== "5" || !data.championData || !Object.keys(data.championData).length)
-      throw new Error("\u9700\u8981 DraftGap v5 \u6570\u636E\u96C6");
-    removeRankBias(data);
+    if (!data.version || !data.date || !data.championData || !Object.keys(data.championData).length)
+      throw new Error("\u9700\u8981\u6709\u6548\u7684 DraftGap \u7EDF\u8BA1\u6570\u636E");
+    for (const champion of Object.values(data.championData))
+      for (const stats of Object.values(champion.statsByRole))
+        if (!stats.matchup || !stats.synergy || !stats.damageProfile || !stats.statsByTime)
+          throw new Error("\u6570\u636E\u96C6\u7F3A\u5C11 v5 \u7EDF\u8BA1\u5B57\u6BB5");
   }
   const warnings = [];
   function teamOf(entries = []) {
@@ -560,6 +506,37 @@ function run(input) {
     return team;
   }
   const ally = teamOf(input.ally), enemy = teamOf(input.enemy);
+  const inferred = [];
+  function infer(team, unknown, side) {
+    const keys = [...new Set((unknown ?? []).map(String))].filter((key) => dataset.championData[key] && ![...team.values()].includes(key));
+    const roles = [0, 1, 2, 3, 4].filter((role) => !team.has(role));
+    if (keys.length > roles.length) throw new Error("\u961F\u4F0D\u82F1\u96C4\u6570\u91CF\u8D85\u8FC7\u5269\u4F59\u4F4D\u7F6E");
+    let best = -Infinity, assignment = [];
+    function search(index, left, picked, score) {
+      if (index === keys.length) {
+        if (score > best) {
+          best = score;
+          assignment = picked;
+        }
+        return;
+      }
+      const champion = full.championData[keys[index]] ?? dataset.championData[keys[index]];
+      const total = Object.values(champion.statsByRole).reduce((sum, stats) => sum + (stats.games || 0), 0);
+      for (const role of left) search(
+        index + 1,
+        left.filter((r) => r !== role),
+        [...picked, role],
+        score + Math.log(((champion.statsByRole[role]?.games || 0) + 1) / (total + 5))
+      );
+    }
+    search(0, roles, [], 0);
+    keys.forEach((key, i) => {
+      team.set(assignment[i], key);
+      inferred.push({ side, championKey: key, role: assignment[i] });
+    });
+  }
+  infer(ally, input.unknownAlly, "ally");
+  infer(enemy, input.unknownEnemy, "enemy");
   if ([...ally.values()].some((key) => [...enemy.values()].includes(key)))
     throw new Error("\u53CC\u65B9\u82F1\u96C4\u91CD\u590D\uFF08\u4EC5\u652F\u6301\u53EC\u5524\u5E08\u5CE1\u8C37\u5E38\u89C4\u9009\u4EBA\uFF09");
   const config = { ignoreChampionWinrates: false, riskLevel: "medium", minGames: 100 };
@@ -571,24 +548,44 @@ function run(input) {
   ]);
   const owned = input.owned ? new Set(input.owned.map(String)) : null;
   const name = (key) => dataset.championData[key]?.i18n?.zh_CN?.name ?? dataset.championData[key]?.name ?? key;
-  const allSuggestions = getSuggestions(dataset, full, new Map(ally), new Map(enemy), config);
+  const candidates = new Map(ally);
+  if (input.replaceRole && input.role !== void 0) {
+    const previous = candidates.get(input.role);
+    candidates.delete(input.role);
+    if (previous) unavailable.delete(previous);
+  }
+  const allSuggestions = getSuggestions(dataset, full, candidates, new Map(enemy), config);
   const suggestions = allSuggestions.filter((s) => !unavailable.has(s.championKey) && (input.role === void 0 || s.role === input.role) && (!owned || owned.has(s.championKey))).slice(0, 10).map((s) => ({
     championKey: s.championKey,
     name: name(s.championKey),
     role: s.role,
     winrate: s.draftResult.winrate,
     games: dataset.championData[s.championKey].statsByRole[s.role].games,
+    championWinrate: dataset.championData[s.championKey].statsByRole[s.role].wins / dataset.championData[s.championKey].statsByRole[s.role].games,
     reasons: {
-      champions: s.draftResult.allyChampionRating.totalRating,
-      synergy: s.draftResult.allyDuoRating.totalRating,
-      matchup: s.draftResult.matchupRating.totalRating
-    }
+      champions: s.draftResult.allyChampionRating.championResults.find((c) => c.championKey === s.championKey)?.rating ?? 0,
+      synergy: s.draftResult.allyDuoRating.duoResults.filter((c) => c.championKeyA === s.championKey || c.championKeyB === s.championKey).reduce((sum, c) => sum + c.rating, 0),
+      matchup: s.draftResult.matchupRating.matchupResults.filter((c) => c.championKeyA === s.championKey).reduce((sum, c) => sum + c.rating, 0)
+    },
+    pairings: s.draftResult.allyDuoRating.duoResults.filter((c) => (c.championKeyA === s.championKey || c.championKeyB === s.championKey) && c.games > 0).sort((a, b) => b.rating - a.rating),
+    counters: s.draftResult.matchupRating.matchupResults.filter((c) => c.championKeyA === s.championKey && c.games > 0).sort((a, b) => b.rating - a.rating)
   }));
   const enemySuggestions = getSuggestions(dataset, full, new Map(enemy), new Map(ally), config);
   return {
     source: "DraftGap",
     date: dataset.date,
+    fullDate: full.date,
+    patch: dataset.version,
     warnings,
+    inferred,
+    teams: {
+      ally: [...ally].map(([role, championKey]) => ({ role, championKey })),
+      enemy: [...enemy].map(([role, championKey]) => ({ role, championKey }))
+    },
+    coverage: {
+      matchup: Object.values(full.championData).some((c) => Object.values(c.statsByRole).some((s) => Object.values(s.matchup).some((m) => Object.keys(m).length > 0))),
+      synergy: Object.values(full.championData).some((c) => Object.values(c.statsByRole).some((s) => Object.values(s.synergy).some((m) => Object.keys(m).length > 0)))
+    },
     estimate: analyzeDraft(dataset, full, ally, enemy, config).winrate,
     suggestions,
     bans: getBanSuggestions(full, enemySuggestions, unavailable).slice(0, 5).map((s) => ({ ...s, name: name(s.championKey) })),

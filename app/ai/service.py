@@ -14,6 +14,20 @@ ROLES = {"top": 0, "jungle": 1, "middle": 2, "mid": 2,
 ROLE_NAMES = ["上单", "打野", "中单", "下路", "辅助"]
 
 
+def valid_draft_dataset(data):
+    # v5 is the endpoint schema; `version` is the LoL patch (e.g. 16.23.1).
+    if not isinstance(data, dict) or not data.get("date") or not data.get("championData"):
+        return False
+    try:
+        for champion in data["championData"].values():
+            for stats in champion["statsByRole"].values():
+                if not all(key in stats for key in ("games", "wins", "matchup", "synergy", "damageProfile", "statsByTime")):
+                    return False
+        return True
+    except (KeyError, TypeError, AttributeError):
+        return False
+
+
 def draft_from_session(session):
     """Only confirmed champions with known roles; never infer roles from cell order."""
     warnings = []
@@ -40,6 +54,21 @@ def draft_from_session(session):
     return result, warnings
 
 
+def automatic_draft(session):
+    """Public roster only. Role inference is performed and labelled by the bridge."""
+    result, _ = draft_from_session(session)
+    for side, key in (("ally", "myTeam"), ("enemy", "theirTeam")):
+        result["unknown" + side.title()] = [str(p["championId"]) for p in session.get(key, [])
+            if p.get("championId", 0) > 0 and ROLES.get(p.get("assignedPosition", "").lower()) is None]
+    local = session.get("localPlayerCellId")
+    own = next((p for p in session.get("myTeam", []) if local is not None and p.get("cellId") == local), {})
+    result["role"] = ROLES.get(own.get("assignedPosition", "").lower())
+    result["replaceRole"] = bool(own.get("championId")) and result["role"] is not None
+    if result["role"] is None:
+        del result["role"]
+    return result
+
+
 class DraftService:
     def __init__(self, cache=None):
         self.cache = Path(cache or Path(os.getenv("APPDATA", str(Path.home()))) / "Seraphine-AI" / "datasets")
@@ -52,15 +81,15 @@ class DraftService:
             if not path.exists() or time.time() - path.stat().st_mtime > 21600:
                 request = urllib.request.Request(
                     f"https://bucket.draftgap.com/datasets/v5/{name}.json",
-                    headers={"User-Agent": "Seraphine-AI/0.1"})
+                    headers={"User-Agent": "Mozilla/5.0", "Origin": "https://draftgap.com", "Referer": "https://draftgap.com/"})
                 try:
                     with urllib.request.urlopen(request, timeout=45) as response:
                         raw = response.read(200 * 1024 * 1024 + 1)
                     if len(raw) > 200 * 1024 * 1024:
                         raise ValueError("数据集超过 200 MB")
                     data = json.loads(raw)
-                    if data.get("version") != "5" or not data.get("championData"):
-                        raise ValueError("不是 DraftGap v5 数据集")
+                    if not valid_draft_dataset(data):
+                        raise ValueError("不是有效的 DraftGap 统计数据")
                     temp = path.with_suffix(".tmp")
                     temp.write_bytes(raw)
                     temp.replace(path)

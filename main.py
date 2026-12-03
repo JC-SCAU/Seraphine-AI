@@ -53,6 +53,8 @@ def main():
     w = MainWindow()
     w.show()
     QTimer.singleShot(400, lambda: w.checkAndSwitchTo(w.guideInterface))
+    if '--draft' in args:
+        QTimer.singleShot(450, w.guideInterface.load_draft_example)
     if '--mayhem' in args:
         QTimer.singleShot(450, w.guideInterface.load_mayhem_example)
     if '--snapshot' in args and args.index('--snapshot') + 1 < len(args):

@@ -44,6 +44,8 @@ class GuideRuntime(QObject):
     contextChanged = pyqtSignal(dict)
     referencesChanged = pyqtSignal(dict)
     statisticsReady = pyqtSignal(list)
+    draftReady = pyqtSignal(dict)
+    draftStatus = pyqtSignal(str)
 
     def __init__(self, champions, transport, parent=None, store=None):
         super().__init__(parent)
@@ -65,6 +67,70 @@ class GuideRuntime(QObject):
         self.last_signature = None
         self.stopped = False
         self.epoch = 0
+        self.draft_input = None
+        self.draft_paths = []
+        self.draft_signature = None
+        self.draft_task = None
+        self.pickable = None
+        self.last_pickable = 0
+        self.last_statistics_check = 0
+        self.draft_role = None
+        self.statisticsReady.connect(self.set_statistics)
+
+    def set_statistics(self, paths):
+        self.draft_paths = paths
+        self.draft_signature = None
+        self.request_draft()
+
+    def set_draft_session(self, session):
+        from app.ai.service import automatic_draft
+        self.draft_input = automatic_draft(session)
+        if self.pickable is not None:
+            self.draft_input['owned'] = self.pickable
+        self.request_draft()
+
+    def request_draft(self):
+        if not self.draft_input or self.tracker.context.mode != 'sr' or self.tracker.context.phase != 'ChampSelect':
+            return
+        if not self.draft_paths:
+            self.draftStatus.emit('正在自动加载 DraftGap 统计数据…')
+            return
+        if self.draft_task is None or self.draft_task.done():
+            self.draft_task = self.schedule(self.analyze_draft())
+
+    def draft_request(self):
+        request = json.loads(json.dumps(self.draft_input))
+        if self.draft_role is not None:
+            request['role'] = self.draft_role
+            request['replaceRole'] = any(p['role'] == self.draft_role for p in request.get('ally', []))
+        return request
+
+    async def analyze_draft(self):
+        from app.ai.service import DraftService
+        while not self.stopped and self.tracker.context.phase == 'ChampSelect' and self.tracker.context.mode == 'sr':
+            request = self.draft_request()
+            signature = json.dumps([request, self.draft_paths], sort_keys=True)
+            if signature == self.draft_signature:
+                return
+            self.draftStatus.emit('正在根据双方选人计算推荐…')
+            epoch = self.epoch
+            try:
+                result = await asyncio.to_thread(DraftService().analyze, request, *self.draft_paths[:2])
+                if self.stopped or epoch != self.epoch:
+                    return
+                if self.tracker.context.phase != 'ChampSelect' or self.draft_input is None:
+                    return
+                current = json.dumps([self.draft_request(), self.draft_paths], sort_keys=True)
+                if current != signature:
+                    continue
+                self.draft_signature = signature
+                result['replaceRole'] = request.get('replaceRole', False)
+                result['role'] = request.get('role')
+                self.draftReady.emit(result)
+                self.draftStatus.emit('选人变化后自动重新计算')
+            except Exception as exc:
+                self.draftStatus.emit('选人分析暂不可用：' + str(exc)[:160])
+                return
 
     @staticmethod
     def schedule(coroutine):
@@ -98,6 +164,7 @@ class GuideRuntime(QObject):
         if signature != self.last_signature:
             self.last_signature = signature
             self.contextChanged.emit(snapshot)
+        self.request_draft()
 
     def on_phase(self, phase):
         previous = self.tracker.context.phase
@@ -106,6 +173,9 @@ class GuideRuntime(QObject):
             self.epoch += 1
             self.stabilizer = OfferStabilizer()
             self.ocr_status = "waiting"
+            self.draft_signature = None
+            self.draft_input = None
+            self.pickable = None
         self.publish()
         self.request_refresh()
 
@@ -117,6 +187,7 @@ class GuideRuntime(QObject):
             self.request_refresh()
             return
         self.tracker.from_champ_select(event.get("data", event))
+        self.set_draft_session(event.get("data", event))
         self.publish()
         self.request_refresh()
 
@@ -147,6 +218,12 @@ class GuideRuntime(QObject):
                     session = await self.transport.lcu("/lol-champ-select/v1/session")
                     if session:
                         self.tracker.from_champ_select(session)
+                        if now - self.last_pickable > 10:
+                            self.last_pickable = now
+                            pickable = await self.transport.lcu('/lol-champ-select/v1/pickable-champion-ids')
+                            if isinstance(pickable, list) and all(isinstance(key, int) for key in pickable):
+                                self.pickable = [str(key) for key in pickable]
+                        self.set_draft_session(session)
             live_phase = not flow or flow.get("phase") in (None, "GameStart", "InProgress", "Reconnect")
             if live and live_phase:
                 self.tracker.from_live(live, now)
@@ -156,6 +233,8 @@ class GuideRuntime(QObject):
                     self.tracker.clear(connected=False)
                     self.epoch += 1
             ctx = self.tracker.context
+            if now - self.last_statistics_check > 300 and (self.statistics_task is None or self.statistics_task.done()):
+                self.statistics_task = self.schedule(self.refresh_statistics())
             self.timer.setInterval(2000 if ctx.live or ctx.phase == "ChampSelect" else 5000)
             self.publish()
             if (self.ocr_enabled and ctx.live and (ctx.mode or "").startswith("mayhem")
@@ -202,26 +281,27 @@ class GuideRuntime(QObject):
     async def refresh_statistics(self):
         from app.ai.service import DraftService
         service = DraftService()
+        self.last_statistics_check = time.monotonic()
         current = service.cache / "current-patch.json"
         full = service.cache / "30-days.json"
         if current.exists() and full.exists():
             self.statisticsReady.emit([str(current), str(full)])
         try:
-            marker = service.cache / "last-auto-attempt.json"
+            marker = service.cache / "last-auto-success.json"
             if marker.exists() and time.time() - json.loads(marker.read_text())["time"] < 21600:
                 return
             service.cache.mkdir(parents=True, exist_ok=True)
-            marker.write_text(json.dumps({"time": time.time()}))
             paths = await asyncio.to_thread(service.download)
+            marker.write_text(json.dumps({"time": time.time()}))
             if not self.stopped:
                 self.statisticsReady.emit(paths)
-        except Exception:
-            pass
+        except Exception as exc:
+            self.draftStatus.emit('统计更新失败，已有缓存仍可使用。' if self.draft_paths else '统计数据暂不可用，联网后自动重试。')
 
     async def close(self):
         self.stopped = True
         self.timer.stop()
-        tasks = [task for task in (self.poll_task, self.reference_task, self.statistics_task, self.ocr_task)
+        tasks = [task for task in (self.poll_task, self.reference_task, self.statistics_task, self.ocr_task, self.draft_task)
                  if task and not task.done()]
         for task in tasks:
             task.cancel()
