@@ -1,9 +1,10 @@
 """Rarity-separated Mayhem choices with concrete equipment pairings."""
 from PyQt5.QtCore import Qt, pyqtSignal
 from PyQt5.QtWidgets import QWidget, QVBoxLayout, QHBoxLayout, QGridLayout
-from app.common.qfluentwidgets import StrongBodyLabel, CaptionLabel, TransparentPushButton
+from app.common.qfluentwidgets import StrongBodyLabel, CaptionLabel, TransparentPushButton, ComboBox
 from app.components.animation_frame import CardWidget
 from app.components.game_icon import GameIcon
+from app.ai.mayhem_statistics import evidence_text
 
 
 class AugmentBuildRow(QWidget):
@@ -30,6 +31,10 @@ class AugmentBuildRow(QWidget):
         self.reason.setWordWrap(True)
         self.reason.setMaximumHeight(38)
         column.addWidget(self.reason)
+        self.evidence = CaptionLabel('', self)
+        self.evidence.setWordWrap(True)
+        self.evidence.setTextFormat(Qt.PlainText)
+        column.addWidget(self.evidence)
         items = QHBoxLayout()
         items.setSpacing(5)
         items.addWidget(CaptionLabel('配装候选', self))
@@ -42,8 +47,11 @@ class AugmentBuildRow(QWidget):
     def fill(self, augment, offered=False):
         self.augment_id = augment['id']
         self.icon.set_record('augments', augment)
-        tier = {'S': '优先', 'A': '可选', 'B': '需条件'}[augment['tier']]
-        self.title.setText(('本轮 · ' if offered else '') + augment['name'] + f"  {augment['tier']} · {tier}")
+        tier = augment.get('tier')
+        badge = f'  {tier} · 热度' if tier else ' · 样本不足' if augment.get('statistics') else ' · 机制参考'
+        self.title.setText(('本轮 · ' if offered else '') + augment['name'] + badge)
+        self.evidence.setText(evidence_text(augment))
+        self.evidence.setToolTip('统计仅使用对应英雄的数据；登场率沿用来源口径，不等于三选一卡片中的选择概率。')
         self.reason.setText(augment['pairReason'])
         self.reason.setToolTip(augment['pairReason'])
         self.setToolTip(augment['description'] + '\n\n' + '\n'.join(augment['reasons']))
@@ -92,17 +100,20 @@ class RarityColumn(CardWidget):
 class MayhemBoard(QWidget):
     selected = pyqtSignal(str)
     undo = pyqtSignal()
+    rankingChanged = pyqtSignal()
     def __init__(self, parent=None):
         super().__init__(parent)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(10)
         title = QHBoxLayout()
-        title.addWidget(StrongBodyLabel('海克斯与装备搭配', self))
+        title.addWidget(StrongBodyLabel('该英雄海克斯使用热度与配装', self))
         title.addStretch()
-        legend = CaptionLabel('S 优先 · A 可选 · B 需条件', self)
-        legend.setToolTip('本机适配分档，结合当前英雄与已选强化；不是胜率分档。')
-        title.addWidget(legend)
+        self.ranking = ComboBox(self)
+        self.ranking.addItem('按英雄内登场率', userData='pickrate')
+        self.ranking.setEnabled(False)
+        self.ranking.currentIndexChanged.connect(lambda _: self.rankingChanged.emit())
+        title.addWidget(self.ranking)
         self.undo_button = TransparentPushButton('撤销已选标记', self)
         self.undo_button.clicked.connect(self.undo)
         self.undo_button.hide()
@@ -126,3 +137,8 @@ class MayhemBoard(QWidget):
         for key, column in self.columns.items():
             column.fill(board['groups'][key], set(offered))
         self.note.setToolTip(board['method'])
+        stat = board.get('statistics')
+        if stat:
+            self.note.setText(f"ARAMKit / Mayhem Cache · 版本 {stat['patch']} · {stat['date']} · 第 {board['stage']} 轮" + (' · 缓存数据' if stat['stale'] else '') + '；S/A/B 为使用热度，非强度。缺失统计仅机制参考。')
+        else:
+            self.note.setText('暂无当前英雄/模式的有效统计，以下仅为机制参考，不提供统计梯队。')

@@ -39,3 +39,8 @@ Original API tooltip text was additionally normalized into mechanics-only refere
 ## Game artwork (v0.4)
 
 Bundled champion and item icons come from Riot Data Dragon 16.23.1; Mayhem augment icons come from the Tencent KIWI metadata's coloured large_Icon URLs. These are Riot/Tencent game assets, not GPL/MIT artwork. Exact source URLs and SHA-256 hashes for all 1,276 images are recorded in app/resource/guide/images/sources.json. They are retained solely as game-specific reference imagery; provider rights remain unchanged. scripts/sync_guide_images.py reproduces the asset snapshot. DraftGap public current-patch and 30-days datasets are downloaded to the user's local cache, not redistributed with this repository.
+
+
+## Champion-specific Mayhem usage observations (v0.6)
+
+Source: ARAMKit (https://aramkit.com), via the public Mayhem Cache service (https://mayhemcache.drawyoursword.lol/v1/champion?champion=63). Protocol reference: https://github.com/Sygnano/aram-mayhem-tracker/tree/main/service. The adapter is independently implemented. These observations are third-party data, not Riot-official statistics and not made MIT-licensed by the service's code license. Only the current champion's usage/sample fields are retained in the user's local cache; no dataset is redistributed in this repository. Per-champion/stage observations are distinguished from the service's global fallbacks. The application neither displays augment win rates nor computes win-rate-based rankings, consistent with the policy stated at https://developer.riotgames.com/docs/lol#game-policy.

@@ -52,8 +52,8 @@ def affinity(augment, item, style):
     return score, list(dict.fromkeys(reasons))
 
 
-def make_board(service, champion, style, threats, mode, owned, gold, level, selected, pool, offered=()):
-    catalog = service.rank_augments(champion, style, [], selected, pool, limit=None)['suggestions']
+def make_board(service, champion, style, threats, mode, owned, gold, level, selected, pool, offered=(), ranking='pickrate'):
+    catalog = service.rank_augments(champion, style, [], selected, pool, limit=None, level=level, ranking=ranking)['suggestions']
     equipment = service.rank_items(champion, style, threats, mode, owned, gold, level, selected, limit=None)['candidates']
     from app.ai.guide import WEIGHTS
     for key in dict.fromkeys(owned):
@@ -66,6 +66,9 @@ def make_board(service, champion, style, threats, mode, owned, gold, level, sele
     chosen = []
     selected_ids = {a['id'] for a in selected}
     selected_rows = [{**a, 'score': 0, 'cautions': [], 'reasons': ['已获得：优先按此强化调整出装']} for a in selected]
+    from app.ai.mayhem_statistics import apply_evidence, validate
+    source = service.statistics.get(champion['key']) if mode == 'mayhem' else None
+    apply_evidence(selected_rows, source, champion['key'], service.manifest['ddragonVersion'], level, ranking)
     for augment in catalog + selected_rows:
         if augment['cautions'] or augment['rarity'] not in groups:
             continue
@@ -89,19 +92,28 @@ def make_board(service, champion, style, threats, mode, owned, gold, level, sele
             if len(best) == 2:
                 break
         score = augment['score']
-        tier = 'S' if score >= 20 else 'A' if score >= 6 else 'B'
+        tier = augment.get('statTier')  # No invented S/A/B for heuristic fallback.
         entry = {**augment, 'tier': tier, 'items': best,
             'pairReason': best[0]['pairReasons'][0] if best else '当前装备栏或商店条件下暂无可购买候选'}
-        if fit['priority'] == 'low':
+        if fit['priority'] == 'low' and augment.get('evidence') != 'hero-statistics':
             entry.update(priority='low', pairReason=fit['warning'] + '；继续原有出装，不为它转攻速')
             if augment['id'] not in selected_ids:
                 entry['items'] = []
         if augment['id'] in selected_ids:
             chosen.append(entry)
             continue
-        if fit['priority'] != 'low':
+        if fit['priority'] != 'low' or augment.get('evidence') == 'hero-statistics':
             groups[augment['rarity']].append(entry)
         if augment['id'] in offered:
             current.append(entry)
+    statistics = service.statistics.get(champion['key']) if mode == 'mayhem' else None
+    try:
+        if statistics:
+            validate(statistics, champion['key'], service.manifest['ddragonVersion'])
+    except ValueError:
+        statistics = None
+    from app.ai.mayhem_statistics import stage_for_level
     return {'groups': {key: rows[:10] for key, rows in groups.items()}, 'current': current, 'selected': chosen,
-            'method': 'S/A/B 是本机对当前英雄与已选强化的适配分档；装备搭配按机制与商店资格筛选，不是组合胜率榜。'}
+            'statistics': {'patch': statistics.get('patch'), 'date': statistics.get('dataDate'), 'stale': statistics.get('_stale', False)} if statistics else None,
+            'stage': stage_for_level(level), 'ranking': ranking,
+            'method': '按当前英雄和轮次的登场率排序，至少 1,000 样本。S/A/B 为同稀有度使用热度，不代表强度或胜率。登场率不等于给出时的选择概率。缺少统计时仅机制参考。装备搭配仍为机制规则。'}

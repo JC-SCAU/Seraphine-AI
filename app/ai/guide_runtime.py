@@ -46,6 +46,7 @@ class GuideRuntime(QObject):
     statisticsReady = pyqtSignal(list)
     draftReady = pyqtSignal(dict)
     draftStatus = pyqtSignal(str)
+    mayhemStatisticsReady = pyqtSignal(dict)
 
     def __init__(self, champions, transport, parent=None, store=None):
         super().__init__(parent)
@@ -76,6 +77,36 @@ class GuideRuntime(QObject):
         self.last_statistics_check = 0
         self.draft_role = None
         self.statisticsReady.connect(self.set_statistics)
+        self.started = False
+        self.mayhem_task = None
+        self.mayhem_request = None
+        self.mayhem_attempts = {}
+
+    def request_mayhem_statistics(self, champion, patch):
+        if not self.started or self.stopped:
+            return
+        key = (str(champion), patch)
+        self.mayhem_request = key
+        if time.monotonic() - self.mayhem_attempts.get(key, -10000) < 300:
+            return
+        if self.mayhem_task is None or self.mayhem_task.done():
+            self.mayhem_task = self.schedule(self.refresh_mayhem_statistics())
+
+    async def refresh_mayhem_statistics(self):
+        from app.ai.mayhem_statistics import MayhemStatistics
+        while not self.stopped:
+            key = self.mayhem_request
+            if key is None or time.monotonic() - self.mayhem_attempts.get(key, -10000) < 300:
+                return
+            self.mayhem_attempts[key] = time.monotonic()
+            try:
+                data = await asyncio.to_thread(MayhemStatistics().load, *key)
+                if not self.stopped:
+                    self.mayhemStatisticsReady.emit({'champion': key[0], 'data': data})
+            except Exception:
+                pass  # UI explicitly keeps an ungraded mechanism fallback.
+            if key == self.mayhem_request:
+                return
 
     def set_statistics(self, paths):
         self.draft_paths = paths
@@ -145,6 +176,7 @@ class GuideRuntime(QObject):
             return None
 
     def start(self):
+        self.started = True
         self.stopped = False
         self.timer.start()
         self.request_refresh()
@@ -301,7 +333,7 @@ class GuideRuntime(QObject):
     async def close(self):
         self.stopped = True
         self.timer.stop()
-        tasks = [task for task in (self.poll_task, self.reference_task, self.statistics_task, self.ocr_task, self.draft_task)
+        tasks = [task for task in (self.poll_task, self.reference_task, self.statistics_task, self.ocr_task, self.draft_task, self.mayhem_task)
                  if task and not task.done()]
         for task in tasks:
             task.cancel()

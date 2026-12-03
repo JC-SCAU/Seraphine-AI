@@ -18,6 +18,7 @@ from app.ai.reference_store import ReferenceStore
 from app.components.game_icon import GameIcon
 from app.view.draft_panel import DraftPanel
 from app.view.mayhem_board import MayhemBoard
+from app.ai.mayhem_statistics import evidence_text
 
 ROLE_NAMES = ["上单", "打野", "中单", "下路", "辅助"]
 
@@ -117,13 +118,15 @@ class GuideInterface(SeraphineInterface):
         super().__init__(parent)
         self.setObjectName("guideInterface")
         self.store = store or ReferenceStore()
-        self.service = GuideService(self.store.load())
+        self.mayhem_statistics = {}
+        self.service = GuideService(self.store.load(), self.mayhem_statistics)
         self.result, self.last_error = None, None
         self.context = GameContext().__dict__.copy()
         self.preview, self.overrides, self.last_session = False, {}, None
         self.runtime = GuideRuntime(self.service.champions, transport or LocalGameTransport(connector), self, self.store)
         self.runtime.contextChanged.connect(self.on_context)
         self.runtime.referencesChanged.connect(self.on_references)
+        self.runtime.mayhemStatisticsReady.connect(self.on_mayhem_statistics)
         signalBus.champSelectChanged.connect(self.runtime.on_champ_select)
         signalBus.gameStatusChanged.connect(self.runtime.on_phase)
         signalBus.lolClientEnded.connect(self.runtime.on_disconnect)
@@ -204,6 +207,7 @@ class GuideInterface(SeraphineInterface):
         self.mayhem_board = MayhemBoard(root)
         self.mayhem_board.selected.connect(self.mark_augment_selected)
         self.mayhem_board.undo.connect(self.undo_augment_selected)
+        self.mayhem_board.rankingChanged.connect(self.render_context)
         self.layout.addWidget(self.mayhem_board)
         self.mayhem_board.hide()
         footer = QHBoxLayout()
@@ -308,10 +312,15 @@ class GuideInterface(SeraphineInterface):
         self.render_context()
 
     def on_references(self, data):
-        self.service = GuideService(data)
+        self.service = GuideService(data, self.mayhem_statistics)
         self.draft_panel.champions = self.service.champions
         self.data_status.setText("资料已自动更新")
         self.render_context()
+
+    def on_mayhem_statistics(self, payload):
+        self.mayhem_statistics[payload['champion']] = payload['data']
+        if str(self.effective_context().get('champion')) == payload['champion']:
+            self.render_context()
 
     def effective_context(self):
         ctx = deepcopy(self.context)
@@ -392,6 +401,8 @@ class GuideInterface(SeraphineInterface):
             return
         try:
             own = self.service.champion(ctx["champion"])
+            if mode == 'mayhem':
+                self.runtime.request_mayhem_statistics(own['key'], self.service.manifest['ddragonVersion'])
             self.hero_name.setText("预选英雄建议" if ctx.get("hover") else "本局对局建议")
             if mode not in MODE_NAMES:
                 self.waiting("当前模式暂不提供出装建议。" if ctx.get("unsupported_mode") else "正在确认本局模式，避免使用不适用的装备与海克斯。")
@@ -415,7 +426,7 @@ class GuideInterface(SeraphineInterface):
             self.result = self.service.analyze(own["key"], enemies, role=role, style=self.style.currentData(), mode=mode,
                 owned=owned, gold=ctx.get("gold") or 0, level=ctx.get("level") or 1,
                 offered=offers if not self.offers_incomplete else (),
-                selected=chosen_ids)
+                selected=chosen_ids, ranking=self.mayhem_board.ranking.currentData())
             self.details_button.setEnabled(True)
             self.fill_cards(ctx)
         except Exception as exc:
@@ -469,9 +480,12 @@ class GuideInterface(SeraphineInterface):
             if augments["offeredOnly"]:
                 rows = []
                 for index, a in enumerate(augments["suggestions"][:4]):
-                    reason = next((r for r in a["reasons"] if not r.startswith("公开登场率")), "结合英雄与已选强化比较。")
+                    reason = evidence_text(a)
+                    if a.get('fitWarning') and a.get('evidence') != 'hero-statistics':
+                        reason += '\n' + a['fitWarning']
                     pairing = next((p for p in result['mayhemBoard']['current'] if p['id'] == a['id']), {})
-                    rows.append((("不优先 · " if a.get('priority') == 'low' else "谨慎考虑 · " if a['cautions'] else "优先考虑 · " if index == 0 else "备选 · ") + a["name"], reason, a["description"], ("augments", a), pairing.get('items', [])))
+                    prefix = '不优先 · ' if a.get('priority') == 'low' else '谨慎考虑 · ' if a['cautions'] else '统计优先 · ' if index == 0 and a.get('evidence') == 'hero-statistics' else '统计候选 · ' if a.get('evidence') == 'hero-statistics' else '样本不足 · ' if a.get('evidence') == 'low-sample' else '机制参考 · '
+                    rows.append((prefix + a["name"], reason, a["description"], ("augments", a), pairing.get('items', [])))
                 self.extra_card.show_rows(rows)
             elif result['mayhemBoard']['selected']:
                 self.extra_card.heading.setText('已选海克斯与配装')

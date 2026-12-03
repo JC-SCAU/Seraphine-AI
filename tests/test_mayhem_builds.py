@@ -17,7 +17,7 @@ class MayhemBuildTests(unittest.TestCase):
             self.assertEqual(len(rows), 10)
             self.assertTrue(all(a['rarity'] == rarity and not a['cautions'] for a in rows))
             for augment in rows:
-                self.assertIn(augment['tier'], ('S', 'A', 'B'))
+                self.assertIsNone(augment['tier'])  # No statistical grade without hero observations.
                 self.assertEqual(len({item_family(i) for i in augment['items']}), len(augment['items']))
         self.assertIsNone(self.service.analyze('63', mode='aram')['mayhemBoard'])
 

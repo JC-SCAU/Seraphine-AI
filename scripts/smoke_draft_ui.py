@@ -92,6 +92,14 @@ async def smoke():
     page.undo_augment_selected()
     assert 'selected' not in page.overrides
     assert page.result['augments']['offeredOnly']
+    page.on_mayhem_statistics({'champion': '63', 'data': {
+        'patch': '16.23', 'dataDate': 'SYNTHETIC-TEST', 'champion': {'id': 63},
+        'pools': [{'stage': 3, 'rarity': 'prismatic', 'augments': [
+            {'id': 1045, 'source': 'stage', 'pickRate': .1, 'sampleCount': 10000}]}]}})
+    assert '登场' in page.extra_card.rows[0][2].text()
+    assert '胜率' not in page.extra_card.rows[0][2].text()
+    assert 'SYNTHETIC-TEST' in page.mayhem_board.note.text()
+    assert page.mayhem_board.columns['prismatic'].rows[0].title.text().endswith('S · 热度')
     for theme in (Theme.DARK, Theme.LIGHT):
         setTheme(theme)
         app.processEvents()

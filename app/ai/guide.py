@@ -95,12 +95,13 @@ def item_family(item):
 
 
 class GuideService:
-    def __init__(self, data=None):
+    def __init__(self, data=None, statistics=None):
         self.data = data or bundled_data()
         self.champions = self.data["champions"]
         self.items = {**self.data.get("inventory", {}), **self.data["items"]}
         self.mayhem = self.data["mayhem"]
         self.manifest = self.data["manifest"]
+        self.statistics = statistics if statistics is not None else {}
 
     def champion(self, query):
         query = str(query).strip().casefold()
@@ -257,7 +258,7 @@ class GuideService:
                 "owned": [self.items[key] for key in owned],
                 "method": "按路线属性、敌方技能标签、海克斯机制和已有组件计算适配分；非胜率最优解。"}
 
-    def rank_augments(self, champion, style, offered, selected, pool, limit=10):
+    def rank_augments(self, champion, style, offered, selected, pool, limit=10, level=1, ranking='pickrate'):
         selected_ids = {a["id"] for a in selected}
         combos = [c for c in self.mayhem["combos"] if c["championId"] == champion["id"]]
         pool_augments = [a for a in self.mayhem["augments"].values() if pool in a["pools"]
@@ -302,17 +303,17 @@ class GuideService:
             score -= fit['penalty']
             if fit['warning']:
                 reasons.insert(0, fit['warning'])
-            # A tie-break hint, deliberately too small to override an actual recorded combo.
-            if augment.get("pickRate") is not None:
-                score += min(3.0, augment["pickRate"] / 20)
-                reasons.append(f"公开登场率 {augment['pickRate']:.2f}%（不是胜率）")
+            # Global popularity is not evidence for this champion. Do not add it
+            # to the recommendation score, even as a tie-break.
             results.append({**augment, 'priority': fit['priority'], 'fitWarning': fit['warning'], "score": round(score, 2), "reasons": list(dict.fromkeys(reasons)) or ["缺少该英雄专属组合记录，仅展示静态机制"],
                             "cautions": list(dict.fromkeys(cautions)), "comboUrls": [c["url"] for c in relevant]})
-        results.sort(key=lambda a: (-a["score"], a["name"]))
+        from app.ai.mayhem_statistics import apply_evidence
+        data = self.statistics.get(champion['key']) if pool == 'KIWI' else None
+        apply_evidence(results, data, champion['key'], self.manifest['ddragonVersion'], level, ranking)
         known = [c for c in combos if set(c["augmentIds"]) <= selected_ids]
         return {"suggestions": results if offered else results[:limit], "selected": selected,
                 "completeCombos": known, "offeredOnly": bool(offered),
-                "method": "组合目录匹配优先，机制标签其次，登场率仅作弱排序；适配分不是胜率。"}
+                "method": "对应英雄/轮次且样本足够的统计优先；不使用全英雄数据冒充该英雄统计。缺失时仅提供机制参考。"}
 
     def phase_plan(self, champion, style, role, threats, mode):
         ranged = champion["stats"]["attackrange"] >= 400
@@ -363,7 +364,7 @@ class GuideService:
         ]
 
     def analyze(self, champion, enemies=(), role=2, style="auto", mode="sr", owned=(), gold=3000,
-                level=11, offered=(), selected=()):
+                level=11, offered=(), selected=(), ranking='pickrate'):
         if mode not in ("sr", "aram", "mayhem", "mayhem_classic") or (role is not None and role not in range(5)):
             raise ValueError("不支持的模式或分路")
         if not 1 <= level <= 18 or not 0 <= gold <= 99999:
@@ -390,12 +391,12 @@ class GuideService:
         board = None
         if mode.startswith('mayhem'):
             from app.ai.mayhem_builds import make_board
-            board = make_board(self, own, style, threats, mode, owned_ids, gold, level, chosen, pool, {a['id'] for a in offers})
+            board = make_board(self, own, style, threats, mode, owned_ids, gold, level, chosen, pool, {a['id'] for a in offers}, ranking)
         return {"mayhemBoard": board, "champion": own, "enemies": threats, "role": role, "style": style, "mode": mode,
                 "level": level, "gold": gold, "manifest": self.manifest,
                 "items": self.rank_items(own, style, threats, mode, owned_ids, gold, level, chosen),
                 "phases": self.phase_plan(own, style, role, threats, mode),
-                "augments": self.rank_augments(own, style, offers, chosen, pool) if mode.startswith("mayhem") else None,
+                "augments": self.rank_augments(own, style, offers, chosen, pool, level=level, ranking=ranking) if mode.startswith("mayhem") else None,
                 "limitations": ["这是公开资料与可解释规则建议，不是训练模型或经过胜率验证的最优解。",
                     "未读取游戏内实时抗性、经济和敌方出装；请按实际情况选择路线和预算。",
                     "官方静态对线提示可能滞后；当前客户端技能与商店优先。海克斯数值与资格以实际卡片为准。"]}
