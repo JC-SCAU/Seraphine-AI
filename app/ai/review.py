@@ -12,11 +12,20 @@ def ratio(a, b):
     return a / b if a is not None and b is not None and b > 0 else None
 
 
-def identify_participant(game, summoner):
+def identify_participant(game, summoner, champion_id=None):
+    """Locate the local player without guessing when identity data is incomplete."""
     for entry in game.get('participantIdentities', []):
         player = entry.get('player', {})
         if any(summoner.get(key) and player.get(key) == summoner[key] for key in ('puuid', 'summonerId')):
             return entry.get('participantId')
+    # Some custom/older games omit participantIdentities. A match-history summary
+    # carries exactly one participant, and champion ids are unique inside a game,
+    # so use it only when it resolves to one unambiguous participant.
+    if isinstance(champion_id, int) and champion_id > 0:
+        candidates = [p.get('participantId') for p in game.get('participants', [])
+                      if p.get('championId') == champion_id]
+        if len(candidates) == 1:
+            return candidates[0]
     return None
 
 

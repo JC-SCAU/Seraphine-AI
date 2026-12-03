@@ -58,3 +58,41 @@ test('unknown public roles are explicitly inferred and locked roles can be compa
     assert.ok(result.suggestions.every(s=>s.role===2 && !['266','99','12','81'].includes(s.championKey)));
     assert.ok(result.suggestions.some(s=>s.championKey==='103'));
 });
+test('unknown ally champions are inferred into free roles without duplicates',()=>{
+    const result=run({datasetPath,unknownAlly:['64','12'],role:1});
+    assert.equal(result.inferred.length,2);
+    assert.equal(new Set(result.teams.ally.map(p=>p.role)).size,2);
+    assert.equal(new Set(result.teams.ally.map(p=>p.championKey)).size,2);
+    assert.deepEqual(new Set(result.inferred.map(p=>p.side)),new Set(['ally']));
+    assert.ok(result.teams.ally.every(p=>['64','12'].includes(p.championKey)));
+});
+test('owned pool restricts suggestions and replaceRole frees the replaced pick',()=>{
+    const result=run({datasetPath,ally:[{role:2,championKey:'103'}],enemy:[],bans:[],
+        role:2,replaceRole:true,owned:['103','12','81']});
+    assert.ok(result.suggestions.length);
+    assert.ok(result.suggestions.every(s=>['103','12','81'].includes(s.championKey)));
+    assert.ok(result.suggestions.some(s=>s.championKey==='103'));
+    const locked=run({datasetPath,ally:[{role:2,championKey:'103'}],enemy:[],bans:[],owned:['12','81']});
+    assert.ok(locked.suggestions.every(s=>!['103'].includes(s.championKey)||s.role!==2));
+});
+test('outputs describe coverage, bans and timing without leaking inputs',()=>{
+    const result=run({datasetPath,ally:[{role:0,championKey:'266'}],enemy:[{role:2,championKey:'103'}],bans:['99']});
+    assert.equal(typeof result.coverage.matchup,'boolean');
+    assert.equal(typeof result.coverage.synergy,'boolean');
+    assert.ok(Array.isArray(result.bans));
+    assert.ok(result.bans.every(b=>!['266','103','99'].includes(b.championKey)));
+    assert.equal(result.timing.length,5);
+    assert.ok(result.timing.every(v=>Number.isFinite(v)));
+    assert.equal(result.source,'DraftGap');
+});
+test('rejects incomplete datasets and more unknown champions than free roles',()=>{
+    const folder=fs.mkdtempSync(path.join(os.tmpdir(),'seraphine-invalid-'));
+    try {
+        const data=JSON.parse(fs.readFileSync(datasetPath,'utf8'));
+        data.version='';
+        const actual=path.join(folder,'invalid.json');
+        fs.writeFileSync(actual,JSON.stringify(data));
+        assert.throws(()=>run({datasetPath:actual}),/有效/);
+        assert.throws(()=>run({datasetPath,unknownAlly:['12','81','54','64','99','103']}),/超过剩余位置/);
+    } finally {fs.rmSync(folder,{recursive:true});}
+});

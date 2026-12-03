@@ -210,15 +210,22 @@ class AiInterface(SeraphineInterface):
                 self.end_retries += 1
                 self.end_timer.start(5000)
 
-    @asyncSlot()
+    @asyncSlot(int)
     async def select_match(self, index):
-        if index < 0 or not self.matches.currentData():
+        game_id = self.matches.itemData(index) if index >= 0 else None
+        if not game_id:
             return
         self.generation += 1
+        self.export_button.setEnabled(False)
+        self.status.setText('正在读取所选对局…')
         try:
-            await self.load_match(self.matches.currentData(), self.generation)
+            await self.load_match(game_id, self.generation)
         except Exception as exc:
             self.status.setText('本局暂不可用：' + str(exc))
+        finally:
+            # show_review() enables export on success; restore it on failure so
+            # the previously displayed report remains exportable.
+            self.export_button.setEnabled(True)
 
     async def load_match(self, game_id, generation):
         game = await self.transport.lcu(f'/lol-match-history/v1/games/{game_id}')
@@ -226,7 +233,10 @@ class AiInterface(SeraphineInterface):
             return
         if not game:
             raise ValueError('客户端尚未提供本局详情。')
-        participant = identify_participant(game, self.summoner)
+        summary = next((row for row in self.games if str(row.get('gameId')) == str(game_id)), None)
+        rows = (summary.get('participants') or []) if summary else []
+        champion_id = rows[0].get('championId') if len(rows) == 1 else None
+        participant = identify_participant(game, self.summoner, champion_id=champion_id)
         if participant is None:
             raise ValueError('无法确认本局本人身份，未猜测玩家。')
         previous = self.last_game_id

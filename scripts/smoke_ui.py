@@ -18,12 +18,18 @@ game = demo_game()
 game['participantIdentities'] = [{'participantId': 1, 'player': {'puuid': 'private-test'}}]
 summary = deepcopy(game)
 summary['participants'] = summary['participants'][:1]
+second = deepcopy(game)
+second['gameId'] = 'SECOND-REVIEW'
+second['gameDuration'] = 2400
+second_summary = deepcopy(second)
+second_summary['participants'] = second_summary['participants'][:1]
 
 
 class Transport:
     async def lcu(self, path):
         if path == '/lol-summoner/v1/current-summoner': return {'puuid': 'private-test'}
-        if '/matches?' in path: return {'games': {'games': [summary]}}
+        if '/matches?' in path: return {'games': {'games': [summary, second_summary]}}
+        if '/games/SECOND-REVIEW' in path: return second
         if '/games/' in path: return game
 
 
@@ -38,12 +44,19 @@ async def smoke():
     assert not hasattr(page, 'analyze_button')
     await page.review_latest()
     assert page.context and not page.demo, page.status.text()
-    assert page.matches.count() == 1
+    assert page.matches.count() == 2
     assert page.context['metrics']['kills'] == 4
     assert '4 / 9 / 12' in page.metrics['kda'].text.text()
     assert page.hero.pixmap() is not None
     assert page.context['goals']
     assert 'private-test' not in markdown(page.context)
+    # Switching matches goes through the Qt signal; a mismatched asyncSlot
+    # signature used to abort the process here.
+    page.matches.setCurrentIndex(1)
+    await asyncio.sleep(0.05)
+    assert page.context['duration'] == 2400, page.status.text()
+    assert page.export_button.isEnabled()
+    assert page.matches.currentIndex() == 1
     previous = page.context
     page.on_phase('ChampSelect')
     assert page.context is previous

@@ -44,6 +44,15 @@ class ReviewTests(unittest.TestCase):
         self.assertEqual(identify_participant(game, {'puuid': 'actual'}), 2)
         self.assertIsNone(identify_participant(game, {}))
 
+    def test_champion_fallback_requires_a_unique_positive_id(self):
+        game = {'participants': [{'participantId': 1, 'championId': 103},
+                                 {'participantId': 2, 'championId': 266}]}
+        self.assertEqual(identify_participant(game, {'puuid': 'unknown'}, champion_id=266), 2)
+        self.assertIsNone(identify_participant(game, {'puuid': 'unknown'}, champion_id=0))
+        self.assertIsNone(identify_participant(game, {'puuid': 'unknown'}, champion_id=999))
+        game['participants'][1]['championId'] = 103
+        self.assertIsNone(identify_participant(game, {'puuid': 'unknown'}, champion_id=103))
+
     def test_history_shapes_and_same_mode_trend_do_not_mix_modes_or_full_rosters(self):
         summary = demo_game()
         summary['participants'] = summary['participants'][:1]
