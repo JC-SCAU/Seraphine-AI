@@ -238,7 +238,7 @@ class Config(QConfig):
 YEAR = 2023
 AUTHOR = "Zzaphkiel"
 VERSION = "1.1.4"
-BETA = "Seraphine-AI 0.4.0"
+BETA = "Seraphine-AI 0.5.0"
 FEEDBACK_URL = "https://github.com/JC-SCAU/Seraphine-AI/issues"
 GITHUB_URL = "https://github.com/JC-SCAU/Seraphine-AI"
 LOCAL_PATH = f"{os.getenv('APPDATA')}\\Seraphine"

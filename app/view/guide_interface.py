@@ -17,6 +17,7 @@ from app.ai.guide_runtime import GuideRuntime, LocalGameTransport
 from app.ai.reference_store import ReferenceStore
 from app.components.game_icon import GameIcon
 from app.view.draft_panel import DraftPanel
+from app.view.mayhem_board import MayhemBoard
 
 ROLE_NAMES = ["上单", "打野", "中单", "下路", "辅助"]
 
@@ -31,7 +32,7 @@ def label(text="", parent=None, strong=False):
 
 class AdviceCard(CardWidget):
     """Seraphine animated cards with theme-aware Fluent typography."""
-    def __init__(self, title, parent=None):
+    def __init__(self, title, parent=None, row_count=3):
         super().__init__(parent)
         self.setBorderRadius(6)
         self.layout = QVBoxLayout(self)
@@ -40,7 +41,7 @@ class AdviceCard(CardWidget):
         self.heading = StrongBodyLabel(title, self)
         self.layout.addWidget(self.heading)
         self.rows = []
-        for _ in range(3):
+        for _ in range(row_count):
             row = QWidget(self)
             row_layout = QHBoxLayout(row)
             row_layout.setContentsMargins(0, 0, 0, 0)
@@ -54,6 +55,16 @@ class AdviceCard(CardWidget):
             title_label, text_label = label(parent=row, strong=True), label(parent=row)
             column.addWidget(title_label)
             column.addWidget(text_label)
+            pairs = QHBoxLayout()
+            pairs.setSpacing(5)
+            row.pair_label = CaptionLabel('配装候选', row)
+            row.pair_label.hide()
+            pairs.addWidget(row.pair_label)
+            row.pair_icons = [GameIcon(25, row), GameIcon(25, row)]
+            for pair_icon in row.pair_icons:
+                pairs.addWidget(pair_icon)
+            pairs.addStretch()
+            column.addLayout(pairs)
             self.layout.addWidget(row)
             self.rows.append((row, title_label, text_label))
         self.layout.addStretch(1)
@@ -64,6 +75,10 @@ class AdviceCard(CardWidget):
             if index < len(rows):
                 icon = rows[index][3] if len(rows[index]) > 3 else (None, None)
                 widget.icon.set_record(*icon)
+                pairs = rows[index][4] if len(rows[index]) > 4 else []
+                widget.pair_label.setVisible(bool(pairs))
+                for i, pair_icon in enumerate(widget.pair_icons):
+                    pair_icon.set_record('items', pairs[i] if i < len(pairs) else None)
                 title.setText(rows[index][0])
                 text.setText(rows[index][1])
                 text.setToolTip(rows[index][2] if len(rows[index]) > 2 else "")
@@ -170,20 +185,27 @@ class GuideInterface(SeraphineInterface):
         for key, name in STYLES.items():
             self.style.addItem(name, userData=key)
         self.style.setMinimumWidth(125)
+        self.style.setMaximumWidth(160)
         self.style.currentIndexChanged.connect(self.render_context)
         preferences.addWidget(self.style)
         self.layout.addLayout(preferences)
         grid = QGridLayout()
+        self.advice_grid = grid
         grid.setSpacing(14)
         grid.setColumnStretch(0, 1)
         grid.setColumnStretch(1, 1)
-        self.equipment_card = AdviceCard("下一步出装", root)
+        self.equipment_card = AdviceCard("下一步出装", root, row_count=4)
         self.opponent_card = AdviceCard("对手重点", root)
         self.phase_card = AdviceCard("现在怎么打", root)
-        self.extra_card = AdviceCard("阵容与协作", root)
+        self.extra_card = AdviceCard("阵容与协作", root, row_count=6)
         for card, row, column in ((self.equipment_card, 0, 0), (self.opponent_card, 0, 1), (self.phase_card, 1, 0), (self.extra_card, 1, 1)):
             grid.addWidget(card, row, column)
         self.layout.addLayout(grid, 1)
+        self.mayhem_board = MayhemBoard(root)
+        self.mayhem_board.selected.connect(self.mark_augment_selected)
+        self.mayhem_board.undo.connect(self.undo_augment_selected)
+        self.layout.addWidget(self.mayhem_board)
+        self.mayhem_board.hide()
         footer = QHBoxLayout()
         self.data_status = CaptionLabel("资料已自动加载", root)
         self.data_status.setToolTip("内置公开资料即时可用，后台每天检查更新；联网失败自动保留可用资料。")
@@ -209,6 +231,25 @@ class GuideInterface(SeraphineInterface):
         self.runtime.request_draft()
         if self.preview and self.context.get('phase') == 'ChampSelect':
             self.runtime.schedule(self.preview_draft())
+
+    def mark_augment_selected(self, key):
+        ctx = self.effective_context()
+        if not (ctx.get('mode') or '').startswith('mayhem'):
+            return
+        pool = 'KIWI_JADE' if ctx['mode'] == 'mayhem_classic' else 'KIWI'
+        selected = self.service.augments(ctx.get('selected', []), pool)
+        ids = [a['id'] for a in selected]
+        if key not in ids and len(ids) < 6:
+            self.overrides['selected'] = ids + [key]
+            self.render_context()
+
+    def undo_augment_selected(self):
+        selected = self.overrides.get('selected', [])[:-1]
+        if len(selected) <= len(self.context.get('selected', [])):
+            self.overrides.pop('selected', None)
+        else:
+            self.overrides['selected'] = selected
+        self.render_context()
 
     def show_candidate(self, item):
         ctx = self.effective_context()
@@ -276,11 +317,24 @@ class GuideInterface(SeraphineInterface):
         ctx = deepcopy(self.context)
         for key, value in self.overrides.items():
             if value is not None and value != []:
-                ctx[key] = value
+                if key == 'selected':
+                    # Client-provided new choices continue to merge with manual
+                    # fallback records instead of being hidden by an old override.
+                    pool = 'KIWI_JADE' if ctx.get('mode') == 'mayhem_classic' else 'KIWI'
+                    ids = []
+                    for entry in list(ctx.get('selected', [])) + value:
+                        try:
+                            ids.append(self.service.augments([entry], pool)[0]['id'])
+                        except (ValueError, IndexError):
+                            continue
+                    ctx[key] = list(dict.fromkeys(ids))[:6]
+                else:
+                    ctx[key] = value
         return ctx
 
     def waiting(self, message):
         self.result = None
+        self.mayhem_board.hide()
         self.equipment_card.heading.setText("下一步出装")
         self.equipment_card.show_rows([("自动准备中", message)])
         self.opponent_card.show_rows([("等待对手信息", "选人时只使用已经公开的英雄；进入游戏后自动补全。")])
@@ -314,6 +368,14 @@ class GuideInterface(SeraphineInterface):
         self.sync_status.setText("示例预览 · 模拟对局" if self.preview else "实时同步中" if ctx.get("live") else "自动同步已开启")
         self.hero_name.setText("等待英雄联盟客户端" if not ctx.get("connected") else "等待选择英雄")
         role, mode = ctx.get("role"), ctx.get("mode")
+        sea = (mode or '').startswith('mayhem')
+        self.opponent_card.setVisible(not sea)
+        self.phase_card.setVisible(not sea)
+        self.mayhem_board.setVisible(sea and bool(ctx.get('champion')))
+        self.focus_text.setVisible(True)
+        self.advice_grid.removeWidget(self.extra_card)
+        self.advice_grid.addWidget(self.extra_card, 0 if sea else 1, 1)
+        self.details_button.setText('出装与强化详情' if sea else '查看详细建议')
         self.match_info.setText(" · ".join(filter(None, [MODE_NAMES.get(mode, "模式识别中"), ROLE_NAMES[role] if role is not None and mode == "sr" else None, PHASE_NAMES.get(ctx.get("phase"), "等待对局")])))
         values = []
         if ctx.get("level") is not None:
@@ -347,10 +409,13 @@ class GuideInterface(SeraphineInterface):
                 return list(dict.fromkeys(valid))
             offers = valid_augments(ctx.get("offered", [])) if mode.startswith("mayhem") else []
             self.offers_incomplete = len(offers) != len(ctx.get("offered", [])) if mode.startswith("mayhem") else False
+            chosen_ids = valid_augments(ctx.get('selected', [])) if mode.startswith('mayhem') else []
+            if set(offers).intersection(chosen_ids):
+                offers = []  # The player has recorded a choice from this round.
             self.result = self.service.analyze(own["key"], enemies, role=role, style=self.style.currentData(), mode=mode,
                 owned=owned, gold=ctx.get("gold") or 0, level=ctx.get("level") or 1,
                 offered=offers if not self.offers_incomplete else (),
-                selected=valid_augments(ctx.get("selected", [])) if mode.startswith("mayhem") else ())
+                selected=chosen_ids)
             self.details_button.setEnabled(True)
             self.fill_cards(ctx)
         except Exception as exc:
@@ -360,13 +425,18 @@ class GuideInterface(SeraphineInterface):
 
     def fill_cards(self, ctx):
         result = self.result
+        if result.get('mayhemBoard'):
+            self.mayhem_board.undo_button.setVisible('selected' in self.overrides)
+            actual = [a['id'] for a in result['augments']['suggestions']] if result['augments']['offeredOnly'] else []
+            self.mayhem_board.fill(result['mayhemBoard'], actual)
         self.equipment_card.heading.setText("下一步出装" if ctx.get("inventory_known") else "本局出装方向")
         rows = []
-        for item in result["items"]["candidates"][:3]:
+        equipment = result['items']['candidates'][:3] + result['items']['boots'][:1]
+        for item in equipment:
             cost = f"还需 {item['remainingCost']} 金币"
             if ctx.get("gold") is not None:
                 cost = "装备栏已满，需先考虑替换" if item.get("spaceBlocked") else "现在可合成" if item["affordable"] else f"再攒 {max(0, item['remainingCost'] - ctx['gold'])} 金币"
-            reason = next((t for t in item["reasons"][1:] if not t.startswith("利用已有组件")), item["reasons"][0])
+            reason = next((t for t in item['reasons'] if t.startswith('已选强化适配')), next((t for t in item["reasons"][1:] if not t.startswith("利用已有组件")), item["reasons"][0]))
             rows.append((item["name"] + "  ·  " + cost, reason, item["description"], ("items", item)))
         self.equipment_card.show_rows(rows or [("当前装备已成形", "结合实际交战情况，考虑替换防御或穿透装备。")])
         threats = list(result["enemies"])
@@ -391,19 +461,23 @@ class GuideInterface(SeraphineInterface):
             index = 0 if seconds < boundaries[0] else 1 if seconds < boundaries[1] else 2
             focus = ["前期 · 发育与换血", "中期 · 转线与资源", "后期 · 团战与推进"][index]
         phase = result["phases"][index]
-        self.focus_text.setText(phase["phase"] if seconds is not None else focus)
+        self.focus_text.setText('出装随已选强化调整；下方按彩、金、银查看搭配。' if ctx['mode'].startswith('mayhem') else phase["phase"] if seconds is not None else focus)
         self.phase_card.show_rows([(f"{i+1}. {text.split('；')[0]}", "；".join(text.split('；')[1:])) for i, text in enumerate(phase["actions"][:3])])
         if result["augments"]:
             self.extra_card.heading.setText("本轮海克斯建议")
             augments = result["augments"]
             if augments["offeredOnly"]:
                 rows = []
-                for index, a in enumerate(augments["suggestions"][:3]):
+                for index, a in enumerate(augments["suggestions"][:4]):
                     reason = next((r for r in a["reasons"] if not r.startswith("公开登场率")), "结合英雄与已选强化比较。")
-                    rows.append((("优先考虑 · " if index == 0 else "备选 · ") + a["name"], reason, a["description"], ("augments", a)))
+                    pairing = next((p for p in result['mayhemBoard']['current'] if p['id'] == a['id']), {})
+                    rows.append((("谨慎考虑 · " if a['cautions'] else "优先考虑 · " if index == 0 else "备选 · ") + a["name"], reason, a["description"], ("augments", a), pairing.get('items', [])))
                 self.extra_card.show_rows(rows)
+            elif result['mayhemBoard']['selected']:
+                self.extra_card.heading.setText('已选海克斯与配装')
+                self.extra_card.show_rows([(a['name'], a['pairReason'], a['description'], ('augments', a), a['items']) for a in result['mayhemBoard']['selected']])
             else:
-                hint = "卡片出现时会在本机自动识别并比较，无需输入名称。"
+                hint = "卡片出现时自动比较本轮选项；下方可提前查看彩、金、银强化与装备搭配。"
                 if self.offers_incomplete:
                     hint = "本轮部分强化暂缺资料，自动更新资料后再比较；出装与打法仍可使用。"
                 elif ctx.get("ocr_status") == "unavailable":
@@ -502,7 +576,7 @@ class GuideInterface(SeraphineInterface):
             card = AdviceCard('装备候选', content)
             card.show_rows([(i['name'], '；'.join(i['reasons']), i['description'], ('items', i)) for i in candidates[index:index+3]])
             column.addWidget(card)
-        threats = result['enemies']
+        threats = result['enemies'] if not result['mode'].startswith('mayhem') else []
         for index in range(0, len(threats), 3):
             card = AdviceCard('对手与克制', content)
             card.show_rows([('应对要点', '；'.join(t['champion']['enemyTips']), '', ('champions', t['champion'])) for t in threats[index:index+3]])
@@ -511,7 +585,7 @@ class GuideInterface(SeraphineInterface):
             card = AdviceCard('本轮海克斯', content)
             card.show_rows([(a['name'], '；'.join(a['reasons']), a['description'], ('augments', a)) for a in result['augments']['suggestions'][:3]])
             column.addWidget(card)
-        for phase in result['phases']:
+        for phase in result['phases'] if not result['mode'].startswith('mayhem') else []:
             column.addWidget(label(phase['phase'] + '：' + '；'.join(phase['actions']), content))
         manifest = result['manifest']
         column.addWidget(label(f"资料：Riot {manifest['ddragonVersion']} / 海斗 {manifest['mayhemPatch']}\nData: arammayhem.com (CC BY 4.0) · https://arammayhem.com/data/\n" + '\n'.join(result['limitations']), content))

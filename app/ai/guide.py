@@ -89,6 +89,8 @@ def item_family(item):
         return "percent-magic-penetration"
     if key in ("3053", "3156", "6673"):
         return "lifeline"
+    if key in ("3089", "228002", "773089"):
+        return "deathcap"
     return "item-" + key
 
 
@@ -151,7 +153,7 @@ class GuideService:
                             "healing": healing, "shielding": shielding})
         return details
 
-    def rank_items(self, champion, style, threats, mode, owned, gold, level, selected_augments):
+    def rank_items(self, champion, style, threats, mode, owned, gold, level, selected_augments, limit=10):
         weights = dict(WEIGHTS[style])
         magic = sum(t["damageType"] == "magic" for t in threats)
         physical = sum(t["damageType"] == "physical" for t in threats)
@@ -228,6 +230,13 @@ class GuideService:
                 score += 5; situational.append("敌方含坦克标签；穿透收益仍取决于实战抗性")
             if style == "tank":
                 score += min(5, stats.get("FlatHPPoolMod", 0) / 120)
+            if selected_augments:
+                from app.ai.mayhem_builds import affinity
+                for augment in selected_augments:
+                    bonus, why = affinity(augment, item, style)
+                    score += bonus
+                    if why:
+                        reasons.append('已选强化适配：' + why[0])
             if score <= 2:
                 continue
             credit, components = component_credit(key, owned, self.items)
@@ -242,13 +251,13 @@ class GuideService:
                             "category": "boots" if boots else "completed"})
         results.sort(key=lambda item: (-item["score"], item["cost"], item["id"]))
         # Budget determines immediate purchase, not an unsupported increase in power score.
-        return {"candidates": [i for i in results if i["category"] == "completed"][:10],
+        return {"candidates": [i for i in results if i["category"] == "completed"][:limit],
                 "boots": [i for i in results if i["category"] == "boots"][:3],
                 "buyNow": [i for i in results if i["affordable"]][:4],
                 "owned": [self.items[key] for key in owned],
                 "method": "按路线属性、敌方技能标签、海克斯机制和已有组件计算适配分；非胜率最优解。"}
 
-    def rank_augments(self, champion, style, offered, selected, pool):
+    def rank_augments(self, champion, style, offered, selected, pool, limit=10):
         selected_ids = {a["id"] for a in selected}
         combos = [c for c in self.mayhem["combos"] if c["championId"] == champion["id"]]
         pool_augments = [a for a in self.mayhem["augments"].values() if pool in a["pools"]
@@ -296,7 +305,7 @@ class GuideService:
                             "cautions": list(dict.fromkeys(cautions)), "comboUrls": [c["url"] for c in relevant]})
         results.sort(key=lambda a: (-a["score"], a["name"]))
         known = [c for c in combos if set(c["augmentIds"]) <= selected_ids]
-        return {"suggestions": results if offered else results[:10], "selected": selected,
+        return {"suggestions": results if offered else results[:limit], "selected": selected,
                 "completeCombos": known, "offeredOnly": bool(offered),
                 "method": "组合目录匹配优先，机制标签其次，登场率仅作弱排序；适配分不是胜率。"}
 
@@ -373,7 +382,11 @@ class GuideService:
         if len(chosen) > 6:
             raise ValueError("已选海克斯数量异常")
         threats = self.threats(foes)
-        return {"champion": own, "enemies": threats, "role": role, "style": style, "mode": mode,
+        board = None
+        if mode.startswith('mayhem'):
+            from app.ai.mayhem_builds import make_board
+            board = make_board(self, own, style, threats, mode, owned_ids, gold, level, chosen, pool, {a['id'] for a in offers})
+        return {"mayhemBoard": board, "champion": own, "enemies": threats, "role": role, "style": style, "mode": mode,
                 "level": level, "gold": gold, "manifest": self.manifest,
                 "items": self.rank_items(own, style, threats, mode, owned_ids, gold, level, chosen),
                 "phases": self.phase_plan(own, style, role, threats, mode),

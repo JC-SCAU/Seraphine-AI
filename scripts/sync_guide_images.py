@@ -14,6 +14,10 @@ from app.ai.guide import bundled_data
 def sync():
     data = bundled_data()
     folder = ROOT / 'app/resource/guide/images'
+    try:
+        previous = {r['path']: r['url'] for r in json.loads((folder / 'sources.json').read_text(encoding='utf-8')) if 'path' in r}
+    except (OSError, ValueError):
+        previous = {}
     jobs = []
     for kind, records in (('champions', data['champions']), ('items', data['inventory']),
                           ('augments', data['mayhem']['augments'])):
@@ -25,7 +29,7 @@ def sync():
         kind, key, url = job
         path = folder / kind / (key + '.png')
         path.parent.mkdir(parents=True, exist_ok=True)
-        if not path.exists():
+        if not path.exists() or previous.get(path.relative_to(folder).as_posix()) != url:
             request = urllib.request.Request(url, headers={'User-Agent': 'Mozilla/5.0'})
             last_error = None
             for _ in range(3):

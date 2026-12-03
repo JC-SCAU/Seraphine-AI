@@ -73,9 +73,9 @@ class GameIcon(QLabel):
         if not record:
             return
         if kind == 'augments':
-            # Tencent rune art is a white transparent glyph. A rarity-coloured
-            # tile preserves its contrast in both Seraphine themes.
-            color = {'silver': '#526176', 'gold': '#806326', 'prismatic': '#73529a'}.get(record.get('rarity'), '#526176')
+            # Use the coloured large artwork. A pale rarity tile keeps its
+            # dark outlines legible in both Seraphine themes.
+            color = {'silver': '#e0e8ef', 'gold': '#f8e7b4', 'prismatic': '#e9def9'}.get(record.get('rarity'), '#e0e8ef')
             self.setStyleSheet(f'background-color: {color}; border-radius: 6px;')
         self.setToolTip(record.get('title') or record.get('name', ''))
         key = str(record.get('key') if kind == 'champions' else record.get('id'))

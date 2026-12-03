@@ -1,0 +1,86 @@
+"""Mechanic-based augment/equipment compatibility, never measured pair win rates."""
+import re
+
+
+def affinity(augment, item, style):
+    text = augment['description']
+    tags = set(item.get('tags', []))
+    description = item.get('description', '')
+    score, reasons = 0, []
+    def match(condition, value, reason):
+        nonlocal score
+        if condition:
+            score += value
+            reasons.append(reason)
+    spell_crit = '技能' in text and '暴击' in text
+    match(spell_crit and style == 'mage' and 'SpellDamage' in tags, 10, '技能暴击路线：法强提高技能基础伤害')
+    match(spell_crit and style == 'mage' and 'MagicPenetration' in tags, 8, '技能暴击路线：法穿应对魔抗')
+    match(spell_crit and style == 'mage' and '魔法乐章' in description, 12, '技能暴击路线：提高总法强，放大技能基础伤害')
+    if spell_crit and style == 'mage':
+        score += min(15, item.get('stats', {}).get('FlatMagicDamageMod', 0) / 10)
+    match(spell_crit and style in ('crit', 'onhit') and 'CriticalStrike' in tags, 12, '技能可暴击，装备同时补充本路线的暴击率')
+    burn = bool(re.search('灼烧|持续伤害', text)) and 'SpellDamage' in tags and bool(re.search('灼烧|折磨|持续造成|每秒造成', description))
+    match(burn, 18, '持续输出路线：补充装备的独立灼烧伤害，仍需满足装备触发条件')
+    match(burn and item['id'] in ('6653', '773151'), 14, '伤害型技能可触发兰德里的灼烧，适合持续施法路线')
+    match(bool(re.search('普攻|攻击特效', text)) and 'OnHit' in tags, 10, '普攻触发路线：补充攻击特效')
+    match(bool(re.search('普攻|攻击速度|攻击距离', text)) and 'AttackSpeed' in tags, 8, '普攻路线：攻速增加安全输出机会')
+    match(bool(re.search('冷却时间|技能急速', text)) and '召唤师技能' not in text and 'AbilityHaste' in tags,
+          7, '技能循环路线：装备提供技能急速')
+    match(bool(re.search('获得|增加|提升|提高|额外', text)) and '生命值' in text and 'Health' in tags,
+          8, '生命值路线：生命装备配合承伤或生命相关收益')
+    match('治疗' in text and style == 'support' and 'HealAndShieldPower' in tags, 10, '治疗路线：装备提供治疗与护盾强度')
+    match('护盾' in text and style == 'support' and 'HealAndShieldPower' in tags, 8, '保护路线：装备提高治疗与护盾强度')
+    match('法力值' in text and 'Mana' in tags, 8, '法力路线：装备提供法力储备')
+    match('法术强度' in text and 'SpellDamage' in tags, 6, '强化涉及法强，装备补充同路线属性')
+    match('攻击力' in text and style in ('fighter', 'assassin', 'crit', 'onhit') and 'Damage' in tags,
+          6, '强化涉及攻击力，装备补充同路线属性')
+    return score, list(dict.fromkeys(reasons))
+
+
+def make_board(service, champion, style, threats, mode, owned, gold, level, selected, pool, offered=()):
+    catalog = service.rank_augments(champion, style, [], selected, pool, limit=None)['suggestions']
+    equipment = service.rank_items(champion, style, threats, mode, owned, gold, level, selected, limit=None)['candidates']
+    from app.ai.guide import WEIGHTS
+    for key in dict.fromkeys(owned):
+        item = service.items[key]
+        if item.get('cost', 0) >= 1800 and 'Boots' not in item.get('tags', []):
+            equipment.append({**item, 'alreadyOwned': True,
+                'score': sum(WEIGHTS[style].get(tag, 0) for tag in item.get('tags', [])) + 5})
+    groups = {key: [] for key in ('prismatic', 'gold', 'silver')}
+    current = []
+    chosen = []
+    selected_ids = {a['id'] for a in selected}
+    selected_rows = [{**a, 'score': 0, 'cautions': [], 'reasons': ['已获得：优先按此强化调整出装']} for a in selected]
+    for augment in catalog + selected_rows:
+        if augment['cautions'] or augment['rarity'] not in groups:
+            continue
+        pairings = []
+        for item in equipment:
+            bonus, reasons = affinity(augment, item, style)
+            pairings.append({**item, 'pairScore': round(item['score'] + bonus, 2),
+                             'pairReasons': reasons or ['未发现直接机制联动，按英雄原有路线选装'],
+                             'directSynergy': bool(reasons)})
+        pairings.sort(key=lambda i: (-i['pairScore'], i['cost'], i['id']))
+        direct = [i for i in pairings if i['directSynergy']]
+        # A pair is an alternative, not a prescribed complete inventory.
+        from app.ai.guide import item_family
+        best, families = [], set()
+        for item in direct or pairings:
+            family = item_family(item)
+            if family not in families:
+                best.append(item)
+                families.add(family)
+            if len(best) == 2:
+                break
+        score = augment['score']
+        tier = 'S' if score >= 20 else 'A' if score >= 6 else 'B'
+        entry = {**augment, 'tier': tier, 'items': best,
+            'pairReason': best[0]['pairReasons'][0] if best else '当前装备栏或商店条件下暂无可购买候选'}
+        if augment['id'] in selected_ids:
+            chosen.append(entry)
+            continue
+        groups[augment['rarity']].append(entry)
+        if augment['id'] in offered:
+            current.append(entry)
+    return {'groups': {key: rows[:10] for key, rows in groups.items()}, 'current': current, 'selected': chosen,
+            'method': 'S/A/B 是本机对当前英雄与已选强化的适配分档；装备搭配按机制与商店资格筛选，不是组合胜率榜。'}

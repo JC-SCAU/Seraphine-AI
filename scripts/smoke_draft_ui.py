@@ -75,6 +75,23 @@ async def smoke():
         assert not page.extra_card.rows[0][0].icon.pixmap().isNull()
         page.show_details()
     assert len(inspected) == 2
+    assert not page.opponent_card.isVisible()
+    assert not page.phase_card.isVisible()
+    assert page.mayhem_board.isVisible()
+    for column in page.mayhem_board.columns.values():
+        assert sum(row.isVisible() for row in column.rows) == 4
+        column.toggle()
+        assert sum(row.isVisible() for row in column.rows) == 10
+        column.toggle()
+    page.mark_augment_selected('jeweled_gauntlet')
+    assert page.overrides['selected'] == ['jeweled_gauntlet']
+    assert not page.result['augments']['offeredOnly']
+    assert not page.offers_incomplete
+    assert page.extra_card.heading.text() == '已选海克斯与配装'
+    assert page.mayhem_board.undo_button.isVisible()
+    page.undo_augment_selected()
+    assert 'selected' not in page.overrides
+    assert page.result['augments']['offeredOnly']
     for theme in (Theme.DARK, Theme.LIGHT):
         setTheme(theme)
         app.processEvents()
@@ -90,6 +107,11 @@ async def smoke():
             assert not QImage(str(path)).isNull(), str(path)
             count += 1
     assert count == 1276, count
+    colored = QImage(str(DATA / 'images/augments/infernal_conduit.png'))
+    assert colored.width() >= 128
+    assert any(abs(colored.pixelColor(x, y).red() - colored.pixelColor(x, y).blue()) > 15
+               and colored.pixelColor(x, y).alpha() > 100
+               for x in range(0, colored.width(), 4) for y in range(0, colored.height(), 4))
     await runtime.close()
     page.close()
     print(f'Automatic DraftGap UI, role change, clickable hero advice, detail dialog, light/dark, {count} offline icons: passed')

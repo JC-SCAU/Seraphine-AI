@@ -86,7 +86,7 @@ def build(raw_dir, target, refresh=False):
         text = plain(row.get("desc") or row.get("tooltip", ""))
         text = re.sub(r"(?:已造成|已获得|已提供|已吸收|已治疗)[^\n]*@f\d+@", "", text).strip()
         augments[key] = {"id": key, "gameId": row["augmentID"], "name": row["name_cn"],
-                         "iconUrl": row.get("small_Icon") or row.get("large_Icon"),
+                         "iconUrl": row.get("large_Icon") or row.get("small_Icon"),
                          "rarity": row.get("level", "").removeprefix("k").lower(), "pools": pools,
                          "description": re.sub(r"@[^@]+@", "[客户端动态数值]", text),
                          "pickRate": stat.get("pickRate"), "retiredPatch": stat.get("retiredPatch"),
@@ -102,7 +102,7 @@ def build(raw_dir, target, refresh=False):
                             for c in exports["champions"]["rows"]],
               "items": [{"id": str(i["gameItemId"]), "name": i["name"]["zh-CN"],
                          "cost": i["cost"], "category": i["category"]} for i in exports["items"]["rows"]]}
-    manifest = {"schemaVersion": 1, "contentVersion": 3, "generatedAt": datetime.now(timezone.utc).isoformat(),
+    manifest = {"schemaVersion": 1, "contentVersion": 4, "generatedAt": datetime.now(timezone.utc).isoformat(),
                 "ddragonVersion": version, "mayhemPatch": mayhem["meta"]["patch"],
                 "statsDate": mayhem["meta"]["statsDate"], "sources": sources,
                 "counts": {"champions": len(champions), "items": len(items),
