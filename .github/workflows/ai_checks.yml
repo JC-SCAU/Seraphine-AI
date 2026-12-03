@@ -21,6 +21,10 @@ jobs:
       - run: npm test
       - run: python -m pip install -r requirements.txt
       - run: python -m unittest discover -s tests -v
+      - run: python scripts/check_guide_corpus.py
       - run: python scripts/smoke_ui.py
+        env:
+          QT_QPA_PLATFORM: offscreen
+      - run: python scripts/smoke_guide_ui.py
         env:
           QT_QPA_PLATFORM: offscreen

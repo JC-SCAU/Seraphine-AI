@@ -26,6 +26,7 @@ from app.view.search_interface import SearchInterface
 from app.view.game_info_interface import GameInfoInterface
 from app.view.auxiliary_interface import AuxiliaryInterface
 from app.view.ai_interface import AiInterface
+from app.view.guide_interface import GuideInterface
 from app.view.opgg_window import OpggWindow
 from app.common.util import (github, getLolClientPid, getTasklistPath,
                              getLolClientPidSlowly, getLoLPathByRegistry)
@@ -81,6 +82,7 @@ class MainWindow(FluentWindow):
         self.gameInfoInterface = GameInfoInterface(self)
         self.auxiliaryFuncInterface = AuxiliaryInterface(self)
         self.aiInterface = AiInterface(self)
+        self.guideInterface = GuideInterface(self)
         self.settingInterface = SettingInterface(self)
 
         logger.critical("Seraphine interfaces initialized", TAG)
@@ -165,6 +167,7 @@ class MainWindow(FluentWindow):
             self.auxiliaryFuncInterface, Icon.WRENCH,
             self.tr("Auxiliary Functions"), pos)
         self.addSubInterface(self.aiInterface, Icon.TEAM, "AI 教练", pos)
+        self.addSubInterface(self.guideInterface, Icon.GAME, "本局攻略 / 海斗", pos)
 
         pos = NavigationItemPosition.BOTTOM
 
@@ -265,7 +268,7 @@ class MainWindow(FluentWindow):
     def __initWindow(self):
         self.setMinimumSize(1134, 826)
         self.setWindowIcon(QIcon("app/resource/images/logo.png"))
-        self.setWindowTitle("Seraphine")
+        self.setWindowTitle("Seraphine AI")
 
         self.titleBar.titleLabel.setStyleSheet(
             "QLabel {font: 13px 'Segoe UI', 'Microsoft YaHei';}")
@@ -628,6 +631,8 @@ class MainWindow(FluentWindow):
         logger.debug(f"Update Summoner Info : {data}", TAG)
 
     def __autoStartLolClient(self):
+        if '--guide' in sys.argv:
+            return
         if self.isClientProcessRunning:
             return
 

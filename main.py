@@ -3,7 +3,7 @@ import os
 os.chdir(os.path.dirname(os.path.abspath(__file__)))
 
 from PyQt5.QtGui import QFont
-from PyQt5.QtCore import Qt, QTranslator
+from PyQt5.QtCore import Qt, QTranslator, QTimer
 from app.common.qfluentwidgets import FluentTranslator
 from qasync import QApplication, QEventLoop
 import asyncio
@@ -27,12 +27,13 @@ def main():
         os.environ["QT_SCALE_FACTOR"] = str(cfg.get(cfg.dpiScale))
     QApplication.setAttribute(Qt.AA_UseHighDpiPixmaps)
 
-    font = QFont()
+    font = QFont("Microsoft YaHei", 10)
     font.setStyleStrategy(QFont.PreferAntialias)
     font.setHintingPreference(QFont.PreferFullHinting)
     QApplication.setFont(font)
 
     app = QApplication(sys.argv)
+    app.setFont(font)
     app.setAttribute(Qt.AA_DontCreateNativeWidgetSiblings)
 
     eventLoop = QEventLoop(app)
@@ -51,6 +52,10 @@ def main():
 
     w = MainWindow()
     w.show()
+    if '--guide' in args:
+        QTimer.singleShot(400, lambda: w.checkAndSwitchTo(w.guideInterface))
+        if '--mayhem' in args:
+            QTimer.singleShot(450, w.guideInterface.load_mayhem_example)
 
     eventLoop.run_until_complete(appCloseEvent.wait())
     eventLoop.close()

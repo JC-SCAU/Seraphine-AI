@@ -38,4 +38,5 @@ dist/
 !integration/dist/
 !integration/dist/draftgap.cjs
 build/
+work/
 *.spec
