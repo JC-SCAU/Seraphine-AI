@@ -120,6 +120,8 @@ class DraftPanel(CardWidget):
         grid.addWidget(self.pick_heading, 0, 0)
         self.ban_heading = text('优先禁用', True)
         grid.addWidget(self.ban_heading, 0, 1)
+        # The pick phase means banning is already over; never show ban advice.
+        self.ban_heading.hide()
         self.picks, self.bans = [], []
         for i in range(5):
             row = DraftRow(self)
@@ -130,6 +132,7 @@ class DraftPanel(CardWidget):
             if i < 3:
                 ban = DraftRow(self)
                 self.bans.append(ban)
+                ban.hide()
                 grid.addWidget(ban, i+1, 1)
         self.team_advice = text()
         grid.addWidget(self.team_advice, 4, 1, 2, 1)
@@ -144,7 +147,6 @@ class DraftPanel(CardWidget):
         self._result_signature = None
         self._picked = None
         self.pick_heading.setVisible(True)
-        self.ban_heading.setVisible(True)
         self.body.hide()
         self.status.setText('进入峡谷选人后自动分析，无需导入数据')
         self.expand.hide()
@@ -156,12 +158,14 @@ class DraftPanel(CardWidget):
         self.expand.setVisible(self.result is not None and phase != 'ChampSelect')
 
     def set_picked(self, picked):
-        """Hide pick/ban suggestions once the player has locked a champion."""
+        """Hide pick suggestions once the player has locked a champion.
+
+        Ban advice is never shown during the pick phase (see _apply_row_visibility).
+        """
         if getattr(self, '_picked', None) == picked:
             return
         self._picked = picked
         self.pick_heading.setVisible(not picked)
-        self.ban_heading.setVisible(not picked)
         # Rows already compute their own visibility from result length; reapply
         # that decision so empty placeholder rows stay hidden when unhiding.
         self._apply_row_visibility()
@@ -169,11 +173,11 @@ class DraftPanel(CardWidget):
     def _apply_row_visibility(self):
         picked = getattr(self, '_picked', False)
         suggestions = len(self.result['suggestions']) if self.result else 0
-        bans = len(self.result['bans']) if self.result else 0
         for i, row in enumerate(self.picks):
             row.setVisible(not picked and i < suggestions)
-        for i, row in enumerate(self.bans):
-            row.setVisible(not picked and i < bans)
+        # Ban advice belongs to the ban phase, which is over once picks start.
+        for row in self.bans:
+            row.setVisible(False)
 
     def show_result(self, result):
         # Champ-select updates arrive repeatedly. Repaint only when the public

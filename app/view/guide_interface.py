@@ -298,10 +298,13 @@ class GuideInterface(SeraphineInterface):
 
     def on_draft_status(self, status):
         if not self.preview:
+            # Recomputation must not reset() the panel: hiding and re-showing the
+            # whole body on every pick made the selection UI jump. Keep the last
+            # result visible and only update the small status line.
             if self.draft_panel.result and status == '选人变化后自动重新计算':
                 return
-            if status.startswith('正在根据'):
-                self.draft_panel.reset()
+            if status.startswith('正在根据') and self.draft_panel.result:
+                return
             self.draft_panel.status.setText(status)
 
     def client_changed(self):
@@ -392,9 +395,10 @@ class GuideInterface(SeraphineInterface):
             self.details_button.setText('出装与强化详情' if sea else '查看详细建议')
         self.draft_panel.setVisible(ctx.get('mode') in (None, 'sr'))
         self.draft_panel.set_phase(ctx.get('phase'))
-        # Once the player has locked a champion, keep the pick but drop the
-        # pick/ban suggestions; before that, show them to help decide.
-        self.draft_panel.set_picked(bool(ctx.get('champion')))
+        # Only a locked champion hides suggestions. Hovering a champion is a
+        # pre-pick (ctx['hover']) and must not toggle the panel, which made the
+        # selection UI jump as the mouse moved.
+        self.draft_panel.set_picked(bool(ctx.get('champion')) and not ctx.get('hover'))
         if ctx.get('phase') in ('None', 'Lobby', 'Matchmaking', 'EndOfGame') and self.draft_panel.result:
             self.draft_panel.reset()
         self.hero_icon.set_record('champions', self.service.champions.get(str(ctx.get('champion'))))
