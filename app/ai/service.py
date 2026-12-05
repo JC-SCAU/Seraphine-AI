@@ -63,7 +63,9 @@ def automatic_draft(session):
     local = session.get("localPlayerCellId")
     own = next((p for p in session.get("myTeam", []) if local is not None and p.get("cellId") == local), {})
     result["role"] = ROLES.get(own.get("assignedPosition", "").lower())
-    result["replaceRole"] = bool(own.get("championId")) and result["role"] is not None
+    # Once the player has locked a champion, keep that pick. DraftGap already
+    # excludes picked champions from candidates, so no replacement suggestions.
+    result["replaceRole"] = False
     if result["role"] is None:
         del result["role"]
     return result

@@ -47,7 +47,7 @@ class DraftPayloadTests(unittest.TestCase):
             {"cellId": 8, "championId": 1, "assignedPosition": ""}],
             "theirTeam": [{"championId": 238, "assignedPosition": ""}]})
         self.assertEqual(draft["role"], 4)
-        self.assertTrue(draft["replaceRole"])
+        self.assertFalse(draft["replaceRole"])
         self.assertEqual(draft["unknownAlly"], ["1"])
         self.assertEqual(draft["unknownEnemy"], ["238"])
         no_local = automatic_draft({"myTeam": [{"cellId": 1, "championId": 103}]})

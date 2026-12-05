@@ -71,6 +71,21 @@ class AdviceCard(CardWidget):
         self.layout.addStretch(1)
 
     def show_rows(self, rows):
+        # Skip identical repaints: the dashboard refreshes on every live tick,
+        # and rewriting unchanged labels makes the whole page flicker.
+        def key(record):
+            return record.get('id') if isinstance(record, dict) else None
+
+        signature = []
+        for row in rows:
+            icon = row[3] if len(row) > 3 else None
+            icon_key = (icon[0], key(icon[1])) if isinstance(icon, (tuple, list)) and len(icon) == 2 else None
+            pairs = tuple(key(item) for item in (row[4] if len(row) > 4 else []))
+            signature.append((row[0], row[1], row[2] if len(row) > 2 else '', icon_key, pairs))
+        signature = tuple(signature)
+        if getattr(self, '_row_signature', None) == signature:
+            return
+        self._row_signature = signature
         for index, (widget, title, text) in enumerate(self.rows):
             widget.setVisible(index < len(rows))
             if index < len(rows):
@@ -295,12 +310,14 @@ class GuideInterface(SeraphineInterface):
         self.runtime.request_refresh()
 
     def on_context(self, snapshot):
+        force_full = False
         if self.preview and snapshot.get("connected") and (snapshot.get("champion") or snapshot.get('phase') == 'ChampSelect'):
             self.preview = False
             self.draft_panel.reset()
             self.runtime.draft_signature = None
             self.runtime.request_draft()
             self.resume_button.hide()
+            force_full = True
         if self.preview:
             return
         session = snapshot.get("session_key")
@@ -308,8 +325,14 @@ class GuideInterface(SeraphineInterface):
             self.overrides = {}
         if session:
             self.last_session = session
+        previous = self.context
+        # Champion picks and live numbers change often; only mode/phase/connection
+        # changes require the full card layout to be rebuilt.
+        partial = not force_full and all(
+            previous.get(key) == snapshot.get(key)
+            for key in ('mode', 'phase', 'connected', 'unsupported_mode'))
         self.context = snapshot
-        self.render_context()
+        self.render_context(partial=partial)
 
     def on_references(self, data):
         self.service = GuideService(data, self.mayhem_statistics)
@@ -352,10 +375,21 @@ class GuideInterface(SeraphineInterface):
         self.extra_card.show_rows([("资料已就绪", "无需导入数据，检测到本局英雄后即可提供建议。")])
         self.details_button.setEnabled(False)
 
-    def render_context(self, *args):
+    def render_context(self, *args, partial=False):
         if not hasattr(self, "equipment_card"):
             return
         ctx = self.effective_context()
+        role, mode = ctx.get("role"), ctx.get("mode")
+        sea = (mode or '').startswith('mayhem')
+        # Layout changes are rare; avoid removing/re-adding cards on every
+        # champion pick or live gold tick, which made the page jump.
+        if not partial or getattr(self, '_sea_rows', None) != sea:
+            self._sea_rows = sea
+            self.opponent_card.setVisible(not sea)
+            self.phase_card.setVisible(not sea)
+            self.advice_grid.removeWidget(self.extra_card)
+            self.advice_grid.addWidget(self.extra_card, 0 if sea else 1, 1)
+            self.details_button.setText('出装与强化详情' if sea else '查看详细建议')
         self.draft_panel.setVisible(ctx.get('mode') in (None, 'sr'))
         self.draft_panel.set_phase(ctx.get('phase'))
         if ctx.get('phase') in ('None', 'Lobby', 'Matchmaking', 'EndOfGame') and self.draft_panel.result:
@@ -376,15 +410,8 @@ class GuideInterface(SeraphineInterface):
         self.last_error = None
         self.sync_status.setText("示例预览 · 模拟对局" if self.preview else "实时同步中" if ctx.get("live") else "自动同步已开启")
         self.hero_name.setText("等待英雄联盟客户端" if not ctx.get("connected") else "等待选择英雄")
-        role, mode = ctx.get("role"), ctx.get("mode")
-        sea = (mode or '').startswith('mayhem')
-        self.opponent_card.setVisible(not sea)
-        self.phase_card.setVisible(not sea)
         self.mayhem_board.setVisible(sea and bool(ctx.get('champion')))
         self.focus_text.setVisible(True)
-        self.advice_grid.removeWidget(self.extra_card)
-        self.advice_grid.addWidget(self.extra_card, 0 if sea else 1, 1)
-        self.details_button.setText('出装与强化详情' if sea else '查看详细建议')
         self.match_info.setText(" · ".join(filter(None, [MODE_NAMES.get(mode, "模式识别中"), ROLE_NAMES[role] if role is not None and mode == "sr" else None, PHASE_NAMES.get(ctx.get("phase"), "等待对局")])))
         values = []
         if ctx.get("level") is not None:

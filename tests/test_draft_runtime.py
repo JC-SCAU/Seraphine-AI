@@ -50,7 +50,7 @@ class DraftRuntimeTests(unittest.IsolatedAsyncioTestCase):
             'theirTeam': [{'championId': 238, 'assignedPosition': ''}], 'actions': [
                 [{'type': 'ban', 'completed': True, 'championId': 99}]]})
         self.assertEqual(draft['role'], 2)
-        self.assertTrue(draft['replaceRole'])
+        self.assertFalse(draft['replaceRole'])
         self.assertEqual(draft['unknownEnemy'], ['238'])
         self.assertEqual(draft['bans'], [99])
         self.assertNotIn('private', json.dumps(draft))

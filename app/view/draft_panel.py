@@ -140,6 +140,7 @@ class DraftPanel(CardWidget):
 
     def reset(self):
         self.result = None
+        self._result_signature = None
         self.body.hide()
         self.status.setText('进入峡谷选人后自动分析，无需导入数据')
         self.expand.hide()
@@ -151,6 +152,21 @@ class DraftPanel(CardWidget):
         self.expand.setVisible(self.result is not None and phase != 'ChampSelect')
 
     def show_result(self, result):
+        # Champ-select updates arrive repeatedly. Repaint only when the public
+        # recommendation actually changed, keeping scroll and hover stable.
+        signature = (
+            id(self.champions), result.get('patch'), result.get('date'),
+            round(result.get('estimate', 0), 6), result.get('role'),
+            result.get('replaceRole'),
+            tuple((p.get('side'), p.get('role'), p.get('championKey'))
+                  for p in result.get('teams', {}).get('ally', []) + result.get('teams', {}).get('enemy', [])),
+            tuple((s.get('championKey'), s.get('role'), round(s.get('winrate', 0), 6))
+                  for s in result.get('suggestions', [])),
+            tuple(b.get('championKey') for b in result.get('bans', [])),
+        )
+        if getattr(self, '_result_signature', None) == signature:
+            return
+        self._result_signature = signature
         self.result = result
         self.body.setVisible(self.phase == 'ChampSelect')
         self.expand.setVisible(self.phase != 'ChampSelect')
