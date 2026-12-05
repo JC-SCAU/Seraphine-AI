@@ -118,7 +118,8 @@ class DraftPanel(CardWidget):
         grid.setColumnStretch(1, 2)
         self.pick_heading = text('推荐英雄', True)
         grid.addWidget(self.pick_heading, 0, 0)
-        grid.addWidget(text('优先禁用', True), 0, 1)
+        self.ban_heading = text('优先禁用', True)
+        grid.addWidget(self.ban_heading, 0, 1)
         self.picks, self.bans = [], []
         for i in range(5):
             row = DraftRow(self)
@@ -141,6 +142,9 @@ class DraftPanel(CardWidget):
     def reset(self):
         self.result = None
         self._result_signature = None
+        self._picked = None
+        self.pick_heading.setVisible(True)
+        self.ban_heading.setVisible(True)
         self.body.hide()
         self.status.setText('进入峡谷选人后自动分析，无需导入数据')
         self.expand.hide()
@@ -150,6 +154,26 @@ class DraftPanel(CardWidget):
             self.phase = phase
             self.body.setVisible(self.result is not None and phase == 'ChampSelect')
         self.expand.setVisible(self.result is not None and phase != 'ChampSelect')
+
+    def set_picked(self, picked):
+        """Hide pick/ban suggestions once the player has locked a champion."""
+        if getattr(self, '_picked', None) == picked:
+            return
+        self._picked = picked
+        self.pick_heading.setVisible(not picked)
+        self.ban_heading.setVisible(not picked)
+        # Rows already compute their own visibility from result length; reapply
+        # that decision so empty placeholder rows stay hidden when unhiding.
+        self._apply_row_visibility()
+
+    def _apply_row_visibility(self):
+        picked = getattr(self, '_picked', False)
+        suggestions = len(self.result['suggestions']) if self.result else 0
+        bans = len(self.result['bans']) if self.result else 0
+        for i, row in enumerate(self.picks):
+            row.setVisible(not picked and i < suggestions)
+        for i, row in enumerate(self.bans):
+            row.setVisible(not picked and i < bans)
 
     def show_result(self, result):
         # Champ-select updates arrive repeatedly. Repaint only when the public
@@ -201,15 +225,12 @@ class DraftPanel(CardWidget):
                 '位置胜率来自当前版本统计；选入后为 DraftGap 的阵容模型估计。\n贡献分（对数胜算）：' +
                 f"英雄 {reasons['champions']:+.3f} / 搭配 {reasons['synergy']:+.3f} / 对位 {reasons['matchup']:+.3f}")
             row.show_relations(relations)
-        for i, row in enumerate(self.picks):
-            row.setVisible(i < len(result['suggestions']))
         for row, item in zip(self.bans, result['bans']):
             champion = self.champions.get(item['championKey'], {})
             threats = item.get('threats', [])
             roles = '、'.join(ROLES[t['role']] for t in threats)
             row.fill(champion, f'敌方{roles}', '优先限制潜在收益')
-        for i, row in enumerate(self.bans):
-            row.setVisible(i < len(result['bans']))
+        self._apply_row_visibility()
         damage = result['damage']
         total = sum(damage.values())
         parts = [f"{name} {damage.get(key, 0)/total:.0%}" for key, name in (('physical', '物理'), ('magic', '魔法'), ('true', '真实'))] if total else []

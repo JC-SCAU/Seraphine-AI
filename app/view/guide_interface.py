@@ -392,6 +392,9 @@ class GuideInterface(SeraphineInterface):
             self.details_button.setText('出装与强化详情' if sea else '查看详细建议')
         self.draft_panel.setVisible(ctx.get('mode') in (None, 'sr'))
         self.draft_panel.set_phase(ctx.get('phase'))
+        # Once the player has locked a champion, keep the pick but drop the
+        # pick/ban suggestions; before that, show them to help decide.
+        self.draft_panel.set_picked(bool(ctx.get('champion')))
         if ctx.get('phase') in ('None', 'Lobby', 'Matchmaking', 'EndOfGame') and self.draft_panel.result:
             self.draft_panel.reset()
         self.hero_icon.set_record('champions', self.service.champions.get(str(ctx.get('champion'))))

@@ -52,6 +52,27 @@ class RefreshTests(unittest.TestCase):
         panel.show_result(draft_result())
         self.assertEqual(panel.pick_heading.text(), "保持不动")
 
+    def test_picked_champion_hides_picks_and_bans(self):
+        panel = DraftPanel(bundled_data()["champions"])
+        result = draft_result()
+        result["bans"] = [{"championKey": "12", "threats": [{"role": 2}]}]
+        panel.show_result(result)
+        panel.set_phase("ChampSelect")
+        panel.body.show()  # isVisible() needs the parent shown; isHidden() checks the explicit flag
+        panel.set_picked(False)
+        self.assertFalse(panel.pick_heading.isHidden())
+        self.assertFalse(panel.ban_heading.isHidden())
+        self.assertTrue(any(not row.isHidden() for row in panel.picks))
+        self.assertTrue(any(not row.isHidden() for row in panel.bans))
+        panel.set_picked(True)
+        self.assertTrue(panel.pick_heading.isHidden())
+        self.assertTrue(panel.ban_heading.isHidden())
+        self.assertTrue(all(row.isHidden() for row in panel.picks))
+        self.assertTrue(all(row.isHidden() for row in panel.bans))
+        panel.reset()
+        self.assertFalse(panel.pick_heading.isHidden())
+        self.assertFalse(panel.ban_heading.isHidden())
+
     def test_champion_only_context_change_uses_partial_refresh(self):
         page = GuideInterface(auto_start=False)
         calls = []
