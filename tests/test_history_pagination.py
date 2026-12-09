@@ -8,6 +8,7 @@ from PyQt5.QtWidgets import QApplication, QWidget
 from qasync import QEventLoop
 from app.view.search_interface import GamesTab, SearchInterface
 from app.lol.exceptions import SummonerGamesNotFound
+from app.lol.history import sgp_history_rows
 
 
 def records(begin, end, queue=420):
@@ -174,3 +175,46 @@ class HistoryPaginationTests(unittest.TestCase):
         self.assertFalse(tabs.showTheFirstPage())
         tabs.clickFirstTab()
         self.assertEqual(tabs.stackWidget.count(), 1)
+
+    def test_tencent_search_uses_sgp_offsets_instead_of_repeated_lcu_page(self):
+        page = self.search()
+        page.searchLineEdit.setText('example')
+        def sgp_rows(begin, end):
+            return {'games': [{'json': {'gameId': i, 'queueId': 420,
+                'participants': [{'puuid': 'other', 'kills': 999},
+                                 {'puuid': 'target', 'kills': i}]}}
+                for i in range(begin, min(end + 1, 55))]}
+        async def fetch(puuid, begin, end): return sgp_rows(begin, end)
+        async def parse(rows): return rows
+        async def run():
+            with patch('app.view.search_interface.connector.isInTencent', return_value=True), \
+                 patch('app.view.search_interface.connector.sgpSess', object()), \
+                 patch('app.view.search_interface.connector.getSummonerByName', AsyncMock(return_value={'puuid': 'target'})), \
+                 patch('app.view.search_interface.connector.getSummonerGamesByPuuidViaSGP', side_effect=fetch) as sgp, \
+                 patch('app.view.search_interface.connector.getSummonerGamesByPuuid', AsyncMock(return_value={'games': records(0, 10)})) as lcu, \
+                 patch('app.view.search_interface.connector.getSummonerGamesByPuuidSlowly', AsyncMock(return_value={'games': records(0, 10)})) as slow, \
+                 patch('app.view.search_interface.parseGamesDataConcurrently', side_effect=parse), \
+                 patch.object(page, '_SearchInterface__addSearchHistroy'):
+                self.assertTrue(await page.searchAndShowFirstPage())
+                await page.gameLoadingTask
+                tabs = page.gamesView.gamesTab
+                for p in range(1, 6):
+                    self.assertEqual(ids(tabs), list(range((p-1)*10, p*10)))
+                    if p < 5: tabs.nextButton.click()
+                self.assertEqual([c.args[1] for c in sgp.call_args_list], [0, 20, 30, 40, 50, 55])
+                lcu.assert_not_awaited()
+                slow.assert_not_awaited()
+        self.loop.run_until_complete(run())
+
+    def test_sgp_summary_selects_requested_player_and_preserves_kda_rune_and_lane(self):
+        payload = {'games': [{'json': {'gameId': 123, 'participants': [
+            {'puuid': 'other', 'kills': 99},
+            {'puuid': 'target', 'kills': 7, 'deaths': 2, 'assists': 11,
+             'lane': 'MIDDLE', 'role': 'SOLO',
+             'perks': {'styles': [{'selections': [{'perk': 8112}]}]}}]}}]}
+        row = sgp_history_rows(payload, 'target')[0]
+        self.assertEqual(row['participants'][0]['stats']['kills'], 7)
+        self.assertEqual(row['participants'][0]['stats']['perk0'], 8112)
+        self.assertEqual(row['participants'][0]['timeline']['lane'], 'MIDDLE')
+        self.assertEqual(len(payload['games'][0]['json']['participants']), 2)
+        with self.assertRaises(ValueError): sgp_history_rows(payload, 'missing')

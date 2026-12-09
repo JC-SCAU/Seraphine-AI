@@ -29,6 +29,7 @@ from app.components.summoner_name_button import SummonerName
 from app.components.animation_frame import ColorAnimationFrame, CardWidget
 from app.components.color_label import ColorLabel, DeathsLabel
 from app.lol.connector import connector
+from app.lol.history import sgp_history_rows
 from app.lol.exceptions import SummonerGamesNotFound, SummonerNotFound
 from app.lol.tools import parseGameData, parseGameDetailData, parseGamesDataConcurrently
 from ..components.seraphine_interface import SeraphineInterface
@@ -1255,7 +1256,7 @@ class SearchInterface(SeraphineInterface):
             self.filterComboBox.setEnabled(False)
             self._historyLoading = True
             try:
-                payload = await connector.getSummonerGamesByPuuid(target, 0, 19)
+                payload = await self._fetchHistoryBatch(target, 0, 19)
                 raw = self._historyRows(payload)
                 games = await parseGamesDataConcurrently(raw)
                 if self.puuid != target:
@@ -1334,6 +1335,18 @@ class SearchInterface(SeraphineInterface):
             rows = rows.get('games', [])
         return rows if isinstance(rows, list) else []
 
+    async def _fetchHistoryBatch(self, puuid, begin, end, slow=False):
+        # Some Tencent clients ignore LCU begIndex/endIndex and always return
+        # the latest ten games. SGP supports real offsets for the same account.
+        if connector.isInTencent() and connector.sgpSess is not None:
+            payload = await connector.getSummonerGamesByPuuidViaSGP(puuid, begin, end)
+            if 'games' not in payload:
+                raise SummonerGamesNotFound()
+            return {'games': sgp_history_rows(payload, puuid)}
+        fetch = (connector.getSummonerGamesByPuuidSlowly if slow
+                 else connector.getSummonerGamesByPuuid)
+        return await fetch(puuid, begin, end)
+
     def _refreshFilteredGames(self):
         tabs = self.gamesView.gamesTab
         if tabs.queueIdMap.get(tabs.queueId):
@@ -1358,7 +1371,7 @@ class SearchInterface(SeraphineInterface):
                     await asyncio.sleep(.2)
                     if self.puuid != puuid:
                         return
-                payload = await connector.getSummonerGamesByPuuidSlowly(puuid, begin, begin+9)
+                payload = await self._fetchHistoryBatch(puuid, begin, begin+9, slow=True)
                 if self.puuid != puuid:
                     return
                 raw = self._historyRows(payload)
