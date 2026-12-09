@@ -55,6 +55,7 @@ class GamesTab(QFrame):
     tabClicked = pyqtSignal(str)
     gameDetailReady = pyqtSignal(dict)
     loadFinish = pyqtSignal()
+    pageChanged = pyqtSignal()
 
     def __init__(self, parnet=None):
         super().__init__(parnet)
@@ -150,6 +151,7 @@ class GamesTab(QFrame):
         self.stackWidget.setCurrentIndex(self.currentPageNum)
         self.pageLabel.setText(str(self.currentPageNum))
         self.resetButtonEnabled()
+        self.pageChanged.emit()
 
     def __onNextButtonClicked(self):
         if len(self.queueIdMap.get(self.queueId, [])) <= self.currentPageNum * 10:
@@ -161,6 +163,7 @@ class GamesTab(QFrame):
         self.stackWidget.setCurrentIndex(target)
         self.pageLabel.setText(str(target))
         self.resetButtonEnabled()
+        self.pageChanged.emit()
 
     def showTheFirstPage(self):
         if not self.queueIdMap.get(self.queueId):
@@ -247,7 +250,7 @@ class GamesTab(QFrame):
         self.waitingForSelect = None
 
     def clickFirstTab(self):
-        widget = self.stackWidget.widget(1)
+        widget = self.stackWidget.widget(self.currentPageNum)
         if not widget or not widget.layout().count():
             return
         tab = widget.layout().itemAt(0).widget()
@@ -1141,6 +1144,7 @@ class SearchInterface(SeraphineInterface):
 
         self.loadFirstPageLock = asyncio.Lock()
         self._historyLoading = False
+        self._detailGeneration = 0
 
         self.__initWidget()
         self.__initLayout()
@@ -1177,6 +1181,7 @@ class SearchInterface(SeraphineInterface):
         self.vBoxLayout.setContentsMargins(30, 32, 30, 30)
 
     def setEnabled(self, a0: bool) -> None:
+        self._detailGeneration += 1
         if not a0:
             self.puuid = 0
             self._historyLoading = False
@@ -1205,6 +1210,7 @@ class SearchInterface(SeraphineInterface):
             self.__onFilterComboxChanged)
 
         signalBus.gameTabClicked.connect(self.__onGameTabClicked)
+        self.gamesView.gamesTab.pageChanged.connect(self._onHistoryPageChanged)
 
     def __showSummonerNotFoundMsg(self):
         InfoBar.error(
@@ -1231,6 +1237,7 @@ class SearchInterface(SeraphineInterface):
             return False
         self.gamesView.setLoadingPageEnable(True)
         self.careerButton.setEnabled(True)
+        self._detailGeneration += 1
         self.gamesView.gameDetailView.clear()
         if puuid != self.puuid:
             if self.gameLoadingTask:
@@ -1378,10 +1385,26 @@ class SearchInterface(SeraphineInterface):
                 self._historyLoading = False
                 self._refreshFilteredGames()
 
+    def _onHistoryPageChanged(self):
+        self._detailGeneration += 1
+        self.gamesView.gameDetailView.clear()
+        self.gamesView.gameDetailView.setLoadingPageEnabled(False)
+        tabs = self.gamesView.gamesTab
+        if tabs.currentTabSelected is not None:
+            tabs.currentTabSelected.setProperty('selected', False)
+            tabs.currentTabSelected.style().polish(tabs.currentTabSelected)
+        tabs.currentTabSelected = None
+        tabs.clickFirstTab()
+
     @asyncSlot(QWidget)
     async def __onGameTabClicked(self, tab: GameTab):
         tabs: GamesTab = self.gamesView.gamesTab
         cur: GameTab = tabs.currentTabSelected
+        page = tabs.stackWidget.currentWidget()
+        # Ignore queued clicks from an old/hidden page, including deleted rows.
+        if not page or not page.layout() or not any(page.layout().itemAt(i).widget() is tab
+                for i in range(page.layout().count())):
+            return
 
         if tab is cur:
             return
@@ -1400,31 +1423,36 @@ class SearchInterface(SeraphineInterface):
         await self.updateGameDetailView(tab.gameId, self.puuid)
 
     async def updateGameDetailView(self, gameId, puuid):
-        # if cfg.get(cfg.showTierInGameInfo):
-        if True:
-            self.gamesView.gameDetailView.setLoadingPageEnabled(True)
-
-        # NOTE self.detailViewLoadTask 用于标记详情正在加载, self.loadGame会为其让行 -- By Hpero4
-        self.detailViewLoadTask = asyncio.create_task(
-            connector.getGameDetailByGameId(gameId))
-        game = await self.detailViewLoadTask
-
-        # 加载GameDetail的过程中, 切换了搜索对象(self.puuid变更), 将后续任务pass -- By Hpero4
-        if puuid == self.puuid:
-            self.detailViewLoadTask = asyncio.create_task(
-                parseGameDetailData(puuid, game))
+        self._detailGeneration += 1
+        generation = self._detailGeneration
+        self.loadingGameId = gameId
+        view = self.gamesView.gameDetailView
+        view.setLoadingPageEnabled(True)
+        try:
+            self.detailViewLoadTask = asyncio.create_task(connector.getGameDetailByGameId(gameId))
             game = await self.detailViewLoadTask
-            self.gamesView.gameDetailView.updateGame(game)
-
-        # if cfg.get(cfg.showTierInGameInfo):
-        if True:
-            self.gamesView.gameDetailView.setLoadingPageEnabled(False)
+            if generation != self._detailGeneration or puuid != self.puuid:
+                return
+            self.detailViewLoadTask = asyncio.create_task(parseGameDetailData(puuid, game))
+            game = await self.detailViewLoadTask
+            if generation == self._detailGeneration and puuid == self.puuid:
+                view.updateGame(game)
+        except CancelledError:
+            raise
+        except (Exception, SummonerGamesNotFound) as exc:
+            if generation == self._detailGeneration and puuid == self.puuid:
+                logger.error(f'对局详情加载失败：{type(exc).__name__}', TAG)
+        finally:
+            if generation == self._detailGeneration and puuid == self.puuid:
+                view.setLoadingPageEnabled(False)
 
     def __onFilterComboxChanged(self, index):
         ids = (-1, 430, 450, 420, 440)
         if index < 0 or index >= len(ids):
             return
+        self._detailGeneration += 1
         self.gamesView.gameDetailView.clear()
+        self.gamesView.gameDetailView.setLoadingPageEnabled(False)
         tabs = self.gamesView.gamesTab
         tabs.clearTabs()
         tabs.queueId = ids[index]

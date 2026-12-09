@@ -40,9 +40,12 @@ class HistoryPaginationTests(unittest.TestCase):
     def setUp(self):
         self.mock_tab = patch('app.view.search_interface.GameTab', Tab)
         self.mock_tab.start()
+        self.mock_detail = patch.object(SearchInterface, 'updateGameDetailView', new_callable=AsyncMock)
+        self.mock_detail.start()
         self.widgets = []
 
     def tearDown(self):
+        self.loop.run_until_complete(asyncio.sleep(.01))
         for widget in self.widgets:
             if isinstance(widget, SearchInterface):
                 widget.puuid = 0
@@ -51,6 +54,7 @@ class HistoryPaginationTests(unittest.TestCase):
             widget.deleteLater()
         self.app.processEvents()
         self.mock_tab.stop()
+        self.mock_detail.stop()
 
     def tabs(self):
         tabs = GamesTab()
