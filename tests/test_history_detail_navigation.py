@@ -1,10 +1,12 @@
 """Exercise real match rows and Qt page buttons all the way to detail rendering."""
 import asyncio
+import gc
 import os
 import unittest
 from unittest.mock import AsyncMock, Mock, patch
 os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
 from PyQt5.QtWidgets import QApplication
+from PyQt5.QtCore import QCoreApplication, QEvent
 from qasync import QEventLoop
 from app.ai.guide import DATA
 from app.view.search_interface import SearchInterface
@@ -25,6 +27,8 @@ class HistoryDetailNavigationTests(unittest.TestCase):
 
     @classmethod
     def tearDownClass(cls):
+        gc.collect()
+        QCoreApplication.sendPostedEvents(None, QEvent.DeferredDelete)
         cls.loop.close()
 
     def setUp(self):
@@ -42,6 +46,9 @@ class HistoryDetailNavigationTests(unittest.TestCase):
         self.page.close()
         self.page.deleteLater()
         self.app.processEvents()
+        self.page = None
+        gc.collect()
+        QCoreApplication.sendPostedEvents(None, QEvent.DeferredDelete)
 
     async def wait_for(self, predicate):
         for _ in range(100):

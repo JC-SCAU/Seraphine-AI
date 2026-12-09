@@ -1,10 +1,12 @@
 """Search history pagination: real Qt buttons, partial pages and async loading."""
 import asyncio
+import gc
 import os
 import unittest
 from unittest.mock import AsyncMock, patch
 os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
 from PyQt5.QtWidgets import QApplication, QWidget
+from PyQt5.QtCore import QCoreApplication, QEvent
 from qasync import QEventLoop
 from app.view.search_interface import GamesTab, SearchInterface
 from app.lol.exceptions import SummonerGamesNotFound
@@ -36,6 +38,8 @@ class HistoryPaginationTests(unittest.TestCase):
 
     @classmethod
     def tearDownClass(cls):
+        gc.collect()
+        QCoreApplication.sendPostedEvents(None, QEvent.DeferredDelete)
         cls.loop.close()
 
     def setUp(self):
@@ -56,6 +60,9 @@ class HistoryPaginationTests(unittest.TestCase):
         self.app.processEvents()
         self.mock_tab.stop()
         self.mock_detail.stop()
+        self.widgets.clear()
+        gc.collect()
+        QCoreApplication.sendPostedEvents(None, QEvent.DeferredDelete)
 
     def tabs(self):
         tabs = GamesTab()
