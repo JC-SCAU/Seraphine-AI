@@ -2,6 +2,10 @@
 
 基于 [Seraphine v1.1.4](https://github.com/ljszx/Seraphine/releases/tag/v1.1.4) 的 Windows 英雄联盟助手，整合 [DraftGap](https://github.com/vigovlugt/draftgap) 并增加自动对局建议、海斗强化分析和赛后复盘。独立社区开源分支，当前为源码预览版。
 
+## v0.7.6：修复战绩查询翻页
+
+修复筛选结果不足 10 局时一直加载、后台补入战绩后页尾漏记录、重复打开同一玩家生成重复页面的问题。翻页按钮按实际数据边界更新，短批次按真实返回数量继续请求；快速切换筛选不会被旧筛选覆盖，切换玩家或断开客户端会丢弃过期的加载结果。
+
 ## 下载与自动发布
 
 [下载最新 Windows x64 免安装版](https://github.com/JC-SCAU/Seraphine-AI/releases/latest/download/Seraphine-AI-Windows-x64.zip) · [全部 Release](https://github.com/JC-SCAU/Seraphine-AI/releases)

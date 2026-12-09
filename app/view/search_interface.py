@@ -1,7 +1,7 @@
 import re
 import threading
 import time
-from asyncio import CancelledError, LifoQueue
+from asyncio import CancelledError
 from collections import OrderedDict
 
 import pyperclip
@@ -84,7 +84,9 @@ class GamesTab(QFrame):
         self.currentTabSelected = None
 
         # 所有的对局记录
-        self.games = LifoQueue()  # LifoQueue 保证线程安全 -- By Hpero4
+        self.games = []
+        self._pageCounts = {}
+        self._gameIds = set()
 
         # queueId 到对应 self.games 下标数组的映射
         # OrderedDict 保证线程安全 -- By Hpero4
@@ -123,134 +125,136 @@ class GamesTab(QFrame):
 
     def updateQueueIdMap(self, games):
         for game in games:
+            game_id = str(game.get('gameId'))
+            if game.get('gameId') is not None and game_id in self._gameIds:
+                continue
             index = len(self.games)
             self.games.append(game)
-            queueId = game['queueId']
-
-            l: list = self.queueIdMap.get(queueId)
-
-            if not l:
-                self.queueIdMap[queueId] = [index]
-            else:
-                l.append(index)
-
+            self._gameIds.add(game_id)
+            self.queueIdMap.setdefault(game['queueId'], []).append(index)
             self.queueIdMap[-1].append(index)
-
-    @asyncSlot()
-    async def __onPrevButtonClicked(self):
-        self.currentPageNum -= 1
-        self.pageLabel.setText(f"{self.currentPageNum}")
-        self.stackWidget.setCurrentIndex(self.currentPageNum)
-
+        # A page may have been shown before its remaining records arrived.
+        # Refill that page before enabling the next page, so records aren't skipped.
+        if self.maxPageNum:
+            indices = self.queueIdMap.get(self.queueId, [])
+            page = self.maxPageNum
+            count = min(10, max(0, len(indices) - (page-1)*10))
+            if count > self._pageCounts.get(page, 0):
+                self._populatePage(self.stackWidget.widget(page), page, indices)
         self.resetButtonEnabled()
 
-    @asyncSlot()
-    async def __onNextButtonClicked(self):
-        self.currentPageNum += 1
-
-        if self.currentPageNum > self.maxPageNum:
-            # self.games 一定足够绘制下一页，因为否则这个按钮本身就点不了
-            self.prepareNextPage()
-
-        self.pageLabel.setText(f"{self.currentPageNum}")
+    def __onPrevButtonClicked(self):
+        if self.currentPageNum <= 1:
+            return
+        self.currentPageNum -= 1
         self.stackWidget.setCurrentIndex(self.currentPageNum)
+        self.pageLabel.setText(str(self.currentPageNum))
+        self.resetButtonEnabled()
 
+    def __onNextButtonClicked(self):
+        if len(self.queueIdMap.get(self.queueId, [])) <= self.currentPageNum * 10:
+            return
+        target = self.currentPageNum + 1
+        if target > self.maxPageNum and not self.prepareNextPage():
+            return
+        self.currentPageNum = target
+        self.stackWidget.setCurrentIndex(target)
+        self.pageLabel.setText(str(target))
         self.resetButtonEnabled()
 
     def showTheFirstPage(self):
-        self.prepareNextPage()
-
+        if not self.queueIdMap.get(self.queueId):
+            self.clearTabs()
+            self.pageLabel.setText('0')
+            self.resetButtonEnabled()
+            return False
+        if self.maxPageNum == 0:
+            self.prepareNextPage()
         self.stackWidget.setCurrentIndex(1)
         self.currentPageNum = 1
-        self.pageLabel.setText("1")
-
-        self.nextButton.setVisible(True)
-        self.prevButton.setVisible(True)
-        self.pageLabel.setVisible(True)
-
+        self.pageLabel.setText('1')
+        self.nextButton.show()
+        self.prevButton.show()
+        self.pageLabel.show()
         self.resetButtonEnabled()
+        return True
 
     def resetButtonEnabled(self):
-        prevEnable = not self.currentPageNum in [0, 1]
-        self.prevButton.setEnabled(prevEnable)
+        self.prevButton.setEnabled(self.currentPageNum > 1)
+        self.nextButton.setEnabled(bool(self.currentPageNum) and
+            len(self.queueIdMap.get(self.queueId, [])) > self.currentPageNum * 10)
 
-        nextEnable = len(
-            self.queueIdMap.get(self.queueId, [])) > self.currentPageNum * 10
-        self.nextButton.setEnabled(nextEnable)
-
-    def prepareNextPage(self):
-        ''' 满足
-        - 当前所在页码 == 已经绘制好的最大页码时
-        - 在内存中的对局记录数量大于已经绘制好的数量时
-
-        调用该函数，绘制下一页，加入 stackedWidget
-        '''
-
-        # 游戏数据在 self.games 数组中对应的下标
-        indices = self.queueIdMap[self.queueId]
-
-        widget = QWidget()
-        layout = QVBoxLayout(widget)
-        layout.setContentsMargins(0, 0, 0, 0)
-
-        begin = self.maxPageNum * 10
-
-        # 防止能画上去的不够 10 个导致越界
-        end = min(10 + begin, len(indices))
-
+    def _populatePage(self, widget, page, indices):
+        layout = widget.layout()
+        selected_id = getattr(self.currentTabSelected, 'gameId', None)
+        while layout.count():
+            item = layout.takeAt(0)
+            child = item.widget()
+            if child:
+                if child is self.currentTabSelected:
+                    self.currentTabSelected = None
+                child.deleteLater()
+        begin = (page-1)*10
+        end = min(begin+10, len(indices))
         for i in range(begin, end):
             tab = GameTab(self.games[indices[i]])
-            waiting = self.waitingForSelect
-
-            if waiting and tab.gameId == int(self.waitingForSelect):
+            if tab.gameId == selected_id or (self.waitingForSelect and str(tab.gameId) == str(self.waitingForSelect)):
                 tab.setProperty('selected', True)
                 tab.style().polish(tab)
                 self.currentTabSelected = tab
                 self.waitingForSelect = None
-
             layout.addWidget(tab, stretch=1)
+        count = end-begin
+        self._pageCounts[page] = count
+        if count < 10:
+            layout.addStretch(10-count)
+            layout.addSpacing((10-count)*layout.spacing())
 
-        # 如果不够十个就给它填充一下
-        if end - begin < 10:
-            layout.addStretch(10 - (end - begin))
-            spacing = layout.spacing()
-            layout.addSpacing((10 - (end - begin)) * spacing)
-
+    def prepareNextPage(self):
+        indices = self.queueIdMap.get(self.queueId, [])
+        if self.maxPageNum * 10 >= len(indices):
+            return False
+        widget = QWidget()
+        layout = QVBoxLayout(widget)
+        layout.setContentsMargins(0, 0, 0, 0)
+        page = self.maxPageNum+1
+        self._populatePage(widget, page, indices)
         self.stackWidget.addWidget(widget)
-        self.maxPageNum += 1
+        self.maxPageNum = page
+        return True
 
     def clearTabs(self):
-        self.currentPageNum = 0
-        self.maxPageNum = 0
+        self.currentPageNum = self.maxPageNum = 0
         self.currentTabSelected = None
-
-        for i in reversed(range(len(self.stackWidget))):
-            if i == 0:
-                continue
-
-            widget = self.stackWidget.widget(i)
-            self.stackWidget.removeWidget(widget)
-
+        self._pageCounts.clear()
+        for i in reversed(range(self.stackWidget.count())):
+            if i:
+                widget = self.stackWidget.widget(i)
+                self.stackWidget.removeWidget(widget)
+                widget.deleteLater()
         self.stackWidget.setCurrentIndex(0)
+        self.resetButtonEnabled()
 
     def clear(self):
-        self.pageLabel.setText(" ")
-
-        self.prevButton.setVisible(False)
-        self.nextButton.setVisible(False)
-
+        self.clearTabs()
+        self.pageLabel.setText(' ')
+        self.prevButton.hide()
+        self.nextButton.hide()
         self.queueId = -1
         self.games = []
+        self._gameIds.clear()
         self.queueIdMap = {-1: []}
-
-        self.clearTabs()
+        self.waitingForSelect = None
 
     def clickFirstTab(self):
         widget = self.stackWidget.widget(1)
+        if not widget or not widget.layout().count():
+            return
         tab = widget.layout().itemAt(0).widget()
-
-        tab.setProperty("pressed", False)
-        tab.setProperty("selected", True)
+        if tab is None:
+            return
+        tab.setProperty('pressed', False)
+        tab.setProperty('selected', True)
         tab.style().polish(tab)
         signalBus.gameTabClicked.emit(tab)
 
@@ -1136,6 +1140,7 @@ class SearchInterface(SeraphineInterface):
         self.loadingGameId = 0
 
         self.loadFirstPageLock = asyncio.Lock()
+        self._historyLoading = False
 
         self.__initWidget()
         self.__initLayout()
@@ -1172,6 +1177,11 @@ class SearchInterface(SeraphineInterface):
         self.vBoxLayout.setContentsMargins(30, 32, 30, 30)
 
     def setEnabled(self, a0: bool) -> None:
+        if not a0:
+            self.puuid = 0
+            self._historyLoading = False
+            if self.gameLoadingTask:
+                self.gameLoadingTask.cancel()
         self.gamesView.gameDetailView.clear()
         self.gamesView.gamesTab.clear()
         self.searchLineEdit.clear()
@@ -1210,66 +1220,60 @@ class SearchInterface(SeraphineInterface):
     @asyncLockDecorator('loadFirstPageLock')
     async def searchAndShowFirstPage(self, puuid=None):
         name = self.searchLineEdit.text()
-        if name == "":
+        if not name:
             return False
-
         if re.match(r"\S+-\S+-\S+-\S+-\S+", name):
             summoner = await connector.getSummonerByPuuid(name)
         else:
             summoner = await connector.getSummonerByName(name)
-
         if 'errorCode' in summoner:
             self.__showSummonerNotFoundMsg()
             return False
-
         self.gamesView.setLoadingPageEnable(True)
-
         self.careerButton.setEnabled(True)
-        self.filterComboBox.setEnabled(True)
-
         self.gamesView.gameDetailView.clear()
-
-        # NOTE 如果是生涯和搜索反复横跳, 就不重新启 loadgames 任务了
         if puuid != self.puuid:
             if self.gameLoadingTask:
                 self.gameLoadingTask.cancel()
-
-                while not self.gameLoadingTask.cancelled() \
-                        and not self.gameLoadingTask.done():
-                    await asyncio.sleep(.3)
-
+                try:
+                    await self.gameLoadingTask
+                except (CancelledError, SummonerGamesNotFound):
+                    pass
             self.puuid = summoner['puuid']
+            target = self.puuid
             self.gamesView.gamesTab.clear()
-
-            # 先加载两页，让用户看着
+            self.filterComboBox.blockSignals(True)
+            self.filterComboBox.setCurrentIndex(0)
+            self.filterComboBox.blockSignals(False)
+            self.filterComboBox.setEnabled(False)
+            self._historyLoading = True
             try:
-                games = await connector.getSummonerGamesByPuuid(self.puuid, 0, 19)
+                payload = await connector.getSummonerGamesByPuuid(target, 0, 19)
+                raw = self._historyRows(payload)
+                games = await parseGamesDataConcurrently(raw)
+                if self.puuid != target:
+                    return False
+                self.gamesView.gamesTab.updateQueueIdMap(games)
+                if not games:
+                    return False
+                self.gameLoadingTask = asyncio.create_task(self.__loadGames(
+                    target, len(raw), {str(g['gameId']) for g in raw if g.get('gameId') is not None}))
             except SummonerGamesNotFound:
-                games = []
-            else:
-                games = await parseGamesDataConcurrently(games['games'])
-
-            if len(games) == 0:
-                self.gamesView.gamesTab.nextButton.setVisible(False)
-                self.gamesView.gamesTab.prevButton.setVisible(False)
-                self.filterComboBox.setEnabled(False)
-                self.gamesView.setLoadingPageEnable(False)
                 return False
-
-            self.gamesView.gamesTab.updateQueueIdMap(games)
-
-            # 启动任务，往 gamesTab 里丢数据
-            # NOTE 既然创建新任务, 并且刷新了self.puuid 就应该用self的, 否则就违背了loadGames判断的初衷
-
-            self.gameLoadingTask = asyncio.create_task(
-                self.__loadGames(self.puuid))
-
-        self.gamesView.gamesTab.showTheFirstPage()
+            except Exception as exc:
+                logger.error(f'首屏战绩加载失败：{type(exc).__name__}', TAG)
+                return False
+            finally:
+                if self.puuid == target:
+                    if not self.gameLoadingTask or self.gameLoadingTask.done():
+                        self._historyLoading = False
+                    self._refreshFilteredGames()
+        self.filterComboBox.setEnabled(bool(self.gamesView.gamesTab.games))
+        shown = self.gamesView.gamesTab.showTheFirstPage()
         self.gamesView.setLoadingPageEnable(False)
-
-        self.__addSearchHistroy(name)
-
-        return True
+        if shown:
+            self.__addSearchHistroy(name)
+        return shown
 
     def waitingForDrawSelect(self, gameId):
         '''
@@ -1283,7 +1287,11 @@ class SearchInterface(SeraphineInterface):
         #  必须保证绘制时界面没有被改变; (目前暂时是将耗时操作移到画框后面)
         # FIXME -- By Hpero4
         #  如果选中的对局不在第一页中(> 11), 将不会画上选择框
-        layout = tabs.stackWidget.widget(1).layout()
+        first_page = tabs.stackWidget.widget(1)
+        if first_page is None:
+            tabs.waitingForSelect = gameId
+            return
+        layout = first_page.layout()
         for i in range(layout.count()):
             item = layout.itemAt(i)
 
@@ -1312,70 +1320,63 @@ class SearchInterface(SeraphineInterface):
         self.filterComboBox.setCurrentIndex(0)  # 将筛选条件回调至"全部" -- By Hpero4
         self.gamesView.gamesTab.clickFirstTab()
 
-    async def __loadGames(self, puuid):
-        begIdx = 20
-        endIdx = 29
+    @staticmethod
+    def _historyRows(payload):
+        rows = payload.get('games', []) if isinstance(payload, dict) else payload
+        if isinstance(rows, dict):
+            rows = rows.get('games', [])
+        return rows if isinstance(rows, list) else []
 
-        logger.debug(f"welcome load games task: {puuid}", TAG)
+    def _refreshFilteredGames(self):
+        tabs = self.gamesView.gamesTab
+        if tabs.queueIdMap.get(tabs.queueId):
+            if tabs.currentPageNum == 0:
+                tabs.showTheFirstPage()
+            self.gamesView.setLoadingPageEnable(False)
+        else:
+            self.gamesView.setLoadingPageEnable(self._historyLoading)
+            if not self._historyLoading:
+                tabs.prevButton.hide()
+                tabs.nextButton.hide()
+                tabs.pageLabel.setText('暂无对局')
+                tabs.pageLabel.show()
 
-        # NOTE 换了查询目标, 若之前正在查, 先等 task 被 release 掉 -- By Hpero4
-        while self.gameLoadingTask \
-                and not self.gameLoadingTask.done() \
-                and puuid != self.puuid:
-            await asyncio.sleep(.2)
-
-        logger.debug(f"start load {puuid}", TAG)
-        # 连续查多个人时, 将前面正在查的task给release掉
-        while self.puuid == puuid:
-            # 为加载战绩详情让行
-            while (
-                (self.detailViewLoadTask and not self.detailViewLoadTask.done())
-                or
-                (self.window().careerInterface.loadGamesTask and not self.window(
-                ).careerInterface.loadGamesTask.done())
-            ):
-                await asyncio.sleep(.2)
-
-            t1 = time.time()
-            try:
-                games = await connector.getSummonerGamesByPuuidSlowly(
-                    puuid, begIdx, endIdx)
-            except SummonerGamesNotFound:
-                # TODO 这里可以弹个窗  -- By Zzaphkiel
-                # NOTE 触发 SummonerGamesNotFound 时, 异常信息会通过 connector 下发到 main_window 的 __onShowLcuConnectError
-                #  理论上会有弹框提示  -- By Hpero4
-                return
-            t2 = time.time()
-
-            logger.debug(
-                f"load games {self.puuid} [{begIdx}-{endIdx}] finish {t2-t1}s", TAG)
-            # 1000 局搜完了，或者正好上一次就是最后
-            # 在切换了puuid时, 就不要再把数据刷到Games上了 -- By Hpero4
-            if games['gameCount'] == 0 or self.puuid != puuid:
-                return
-
-            # 处理数据，交给 gamesTab，更新其 games 成员以及 queueIdMap
-            games = await parseGamesDataConcurrently(games['games'])
-
-            if self.puuid != puuid:
-                return
-
-            self.gamesView.gamesTab.updateQueueIdMap(games)
-
-            # 如果用户下一页点得太猛，在还没加载完的时候点到了能绘制的最后一页
-            # 由于 __onNextButtonClicked 的逻辑，在用户进入最后一页时，nextButton 会被设置为不可用。
-            # 而现在，由于新的两页对局数据加载好了，可以绘制上去了，要让 button 变得可用
-            self.gamesView.gamesTab.resetButtonEnabled()
-
-            # 如果长度小于 10，也说明搜完了已经
-            if len(games) < 10:
-                return
-
-            begIdx = endIdx + 1
-            endIdx = begIdx + 9
-
-            # 睡不睡都行
-            await asyncio.sleep(.1)
+    async def __loadGames(self, puuid, begin=20, seen=None):
+        seen = set(seen or ())
+        try:
+            while self.puuid == puuid and begin < 1000:
+                career = getattr(self.window(), 'careerInterface', None)
+                while ((self.detailViewLoadTask and not self.detailViewLoadTask.done()) or
+                       (career and career.loadGamesTask and not career.loadGamesTask.done())):
+                    await asyncio.sleep(.2)
+                    if self.puuid != puuid:
+                        return
+                payload = await connector.getSummonerGamesByPuuidSlowly(puuid, begin, begin+9)
+                if self.puuid != puuid:
+                    return
+                raw = self._historyRows(payload)
+                ids = {str(g['gameId']) for g in raw if g.get('gameId') is not None}
+                if not raw or (ids and ids <= seen):
+                    return
+                seen.update(ids)
+                games = await parseGamesDataConcurrently(raw)
+                if self.puuid != puuid:
+                    return
+                self.gamesView.gamesTab.updateQueueIdMap(games)
+                self._refreshFilteredGames()
+                # Advance by records actually returned, including short/capped batches.
+                begin += len(raw)
+                await asyncio.sleep(.1)
+        except CancelledError:
+            raise
+        except SummonerGamesNotFound:
+            return
+        except Exception as exc:
+            logger.error(f'后续战绩加载失败：{type(exc).__name__}', TAG)
+        finally:
+            if self.puuid == puuid:
+                self._historyLoading = False
+                self._refreshFilteredGames()
 
     @asyncSlot(QWidget)
     async def __onGameTabClicked(self, tab: GameTab):
@@ -1419,29 +1420,15 @@ class SearchInterface(SeraphineInterface):
         if True:
             self.gamesView.gameDetailView.setLoadingPageEnabled(False)
 
-    @asyncSlot(int)
-    async def __onFilterComboxChanged(self, index):
+    def __onFilterComboxChanged(self, index):
+        ids = (-1, 430, 450, 420, 440)
+        if index < 0 or index >= len(ids):
+            return
         self.gamesView.gameDetailView.clear()
         tabs = self.gamesView.gamesTab
         tabs.clearTabs()
-
-        ids = (-1, 430, 450, 420, 440)
         tabs.queueId = ids[index]
-
-        self.gamesView.setLoadingPageEnable(True)
-
-        while len(self.gamesView.gamesTab.queueIdMap.get(tabs.queueId, [])) < 10:
-            await asyncio.sleep(.2)
-
-        enable = tabs.queueIdMap.get(tabs.queueId) is not None
-        tabs.prevButton.setVisible(enable)
-        tabs.nextButton.setVisible(enable)
-        tabs.nextButton.setVisible(enable)
-
-        self.gamesView.setLoadingPageEnable(False)
-
-        if enable:
-            self.gamesView.gamesTab.showTheFirstPage()
+        self._refreshFilteredGames()
 
     def __addSearchHistroy(self, name):
         history: list = cfg.get(cfg.searchHistory).split(',')
