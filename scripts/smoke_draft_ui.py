@@ -93,7 +93,7 @@ async def smoke():
     assert 'selected' not in page.overrides
     assert page.result['augments']['offeredOnly']
     page.on_mayhem_statistics({'champion': '63', 'data': {
-        'patch': '16.23', 'dataDate': 'SYNTHETIC-TEST', 'champion': {'id': 63},
+        'patch': '.'.join(page.service.manifest['ddragonVersion'].split('.')[:2]), 'dataDate': 'SYNTHETIC-TEST', 'champion': {'id': 63},
         'pools': [{'stage': 3, 'rarity': 'prismatic', 'augments': [
             {'id': 1045, 'source': 'stage', 'pickRate': .1, 'sampleCount': 10000}]}]}})
     assert '登场' in page.extra_card.rows[0][2].text()
