@@ -1,6 +1,5 @@
 """Runs inside the frozen executable before a public release is published."""
 import json
-import gc
 from pathlib import Path
 import sys
 
@@ -9,7 +8,6 @@ def check(destination):
     result = {'passed': False}
     try:
         from PyQt5.QtWidgets import QApplication
-        from PyQt5.QtCore import QCoreApplication, QEvent
         from PyQt5.QtGui import QImage
         from app.ai.guide import bundled_data, DATA
         from app.ai.service import ROOT, DraftService
@@ -36,11 +34,7 @@ def check(destination):
         assert not hasattr(review, 'analyze_button')
         review.close()
         guide.close()
-        review.deleteLater()
-        guide.deleteLater()
         app.processEvents()
-        QCoreApplication.sendPostedEvents(None, QEvent.DeferredDelete)
-        gc.collect()
         result.update(passed=True, icons=count, bundledNode=True, draftgap=True, guide=True, review=True,
                       frozen=bool(getattr(sys, 'frozen', False)))
     except Exception as exc:
