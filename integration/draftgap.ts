@@ -57,6 +57,16 @@ export function run(input: any) {
     if ([...ally.values()].some(key => [...enemy.values()].includes(key)))
         throw new Error("双方英雄重复（仅支持召唤师峡谷常规选人）");
     const config = {ignoreChampionWinrates: false, riskLevel: "medium" as const, minGames: 100};
+    if (input.timingOnly) {
+        const covered = [ally, enemy].every(team => team.size === 5 && [...team].every(([role, key]) => {
+            const stats = full.championData[key]?.statsByRole[role];
+            return stats && stats.statsByTime.length >= 5 && stats.statsByTime.slice(0, 5).every(t => t.games > 0);
+        }));
+        if (!covered) return {scaling: null};
+        const curve = (a: Map<Role, string>, b: Map<Role, string>) =>
+            analyzeDraftExtra(dataset, full, a, b, config).ratingByTime.map(t => t.totalRating);
+        return {scaling: {ally: curve(ally, enemy), enemy: curve(enemy, ally)}, inferred};
+    }
     const unavailable = new Set<string>([...(input.bans ?? []).map(String),
         ...(input.unavailable ?? []).map(String), ...ally.values(), ...enemy.values()]);
     const owned = input.owned ? new Set(input.owned.map(String)) : null;

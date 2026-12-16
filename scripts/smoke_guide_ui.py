@@ -21,9 +21,15 @@ page.load_sr_example()
 assert page.result and page.result["champion"]["id"] == "Ahri", page.last_error
 assert "中单" in page.match_info.text()
 assert "1800" in page.live_info.text()
+assert not page.match_plan.isHidden() and "打团" in page.fight_text.text() and "发育" in page.farm_text.text()
+page.preview_context(dict(page.context, phase="ChampSelect", hover=True))
+assert page.match_plan.isHidden()
+page.preview_context(dict(page.context, hover=False, enemies=["238"]))
+assert "选齐" in page.plan_heading.text() and not page.match_plan.isHidden()
 assert page.equipment_card.rows[0][1].text()
 page.load_mayhem_example()
 assert page.result and page.result["champion"]["id"] == "Brand", page.last_error
+assert page.match_plan.isHidden()
 assert "炼狱导管" in page.extra_card.rows[0][1].text()
 assert page.preview
 incomplete = dict(page.context)

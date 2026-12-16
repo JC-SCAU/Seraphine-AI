@@ -1,4 +1,5 @@
 import asyncio
+import subprocess
 from copy import deepcopy
 from PyQt5.QtCore import Qt, QTimer
 from PyQt5.QtGui import QIcon
@@ -11,6 +12,7 @@ from app.components.animation_frame import CardWidget
 from app.common.signals import signalBus
 from app.common.style_sheet import StyleSheet
 from app.lol.connector import connector
+from app.ai.match_plan import timing_request, phase_edges, plan
 from app.ai.guide import GuideService, STYLES, tokens, DATA
 from app.ai.game_context import GameContext, MODE_NAMES, PHASE_NAMES
 from app.ai.guide_runtime import GuideRuntime, LocalGameTransport
@@ -195,6 +197,18 @@ class GuideInterface(SeraphineInterface):
         self.runtime.draftReady.connect(self.on_draft_result)
         self.runtime.draftStatus.connect(self.on_draft_status)
         self.layout.addWidget(self.draft_panel)
+        self.match_plan = CardWidget(root)
+        plan_layout = QVBoxLayout(self.match_plan)
+        plan_layout.setContentsMargins(18, 12, 18, 12)
+        self.plan_heading = label(parent=self.match_plan, strong=True)
+        self.fight_text = label(parent=self.match_plan)
+        self.farm_text = label(parent=self.match_plan)
+        for line in (self.plan_heading, self.fight_text, self.farm_text):
+            plan_layout.addWidget(line)
+        self.layout.addWidget(self.match_plan)
+        self.match_plan.hide()
+        self._plan_key = self._plan_task = self._edges = None
+        self.runtime.statisticsReady.connect(self._statistics_changed)
         preferences = QHBoxLayout()
         self.focus_text = label("进入选人后自动生成本局建议。", root)
         preferences.addWidget(self.focus_text, 1)
@@ -378,6 +392,49 @@ class GuideInterface(SeraphineInterface):
         self.extra_card.show_rows([("资料已就绪", "无需导入数据，检测到本局英雄后即可提供建议。")])
         self.details_button.setEnabled(False)
 
+    def _statistics_changed(self, paths):
+        self._plan_key = None
+        self.render_context(partial=True)
+
+    async def _load_scaling(self, key):
+        from app.ai.service import DraftService
+        request, path = key
+        try:
+            result = await asyncio.to_thread(DraftService().analyze, request, path)
+            edges = phase_edges(result['scaling']) if result.get('scaling') else None
+        except (ValueError, RuntimeError, OSError, KeyError, TypeError, IndexError, subprocess.TimeoutExpired):
+            edges = None
+        if self._plan_key == key and not self.runtime.stopped:
+            self._edges = edges
+            self._plan_task = None
+            self._show_plan(self.effective_context())
+
+    def _show_plan(self, ctx):
+        locked = (ctx.get('mode') == 'sr' and ctx.get('champion') and not ctx.get('hover')
+                  and ctx.get('phase') in ('ChampSelect', 'GameStart', 'InProgress', 'Reconnect'))
+        self.match_plan.setVisible(bool(locked))
+        if not locked:
+            self._plan_key = self._edges = None
+            return
+        request = timing_request(ctx)
+        paths = self.runtime.draft_paths
+        key = (request, paths[-1]) if request and paths else None
+        if key != self._plan_key:
+            self._plan_key, self._edges = key, None
+            self._plan_task = self.runtime.schedule(self._load_scaling(key)) if key else None
+        if self._edges is not None:
+            levels = {-1: '偏弱', 0: '均衡', 1: '偏强'}
+            periods = ('前期', '中期', '后期')
+            title = '    ·    '.join(f'{period} {levels[edge]}' for period, edge in zip(periods, self._edges))
+            self.plan_heading.setText('阵容强度    ' + title)
+        else:
+            hint = '双方选齐后显示阵容强度' if not request else '正在分析阵容' if self._plan_task else '阵容统计暂缺'
+            self.plan_heading.setText('本局节奏    ·    ' + hint)
+        self.plan_heading.setToolTip('DraftGap 双方相对强势期，分路缺失时按登场分布推测。前期 0–20 分钟，中期 20–30 分钟，后期 30 分钟后。')
+        fight, farm = plan(ctx, self.service.champions, self._edges)
+        self.fight_text.setText('打团    ' + fight)
+        self.farm_text.setText('发育    ' + farm)
+
     def render_context(self, *args, partial=False):
         if not hasattr(self, "equipment_card"):
             return
@@ -393,7 +450,9 @@ class GuideInterface(SeraphineInterface):
             self.advice_grid.removeWidget(self.extra_card)
             self.advice_grid.addWidget(self.extra_card, 0 if sea else 1, 1)
             self.details_button.setText('出装与强化详情' if sea else '查看详细建议')
-        self.draft_panel.setVisible(ctx.get('mode') in (None, 'sr'))
+        self._show_plan(ctx)
+        self.draft_panel.setVisible(mode in (None, 'sr') and (
+            self.match_plan.isHidden() or ctx.get('phase') == 'ChampSelect' or bool(self.draft_panel.result)))
         self.draft_panel.set_phase(ctx.get('phase'))
         # Only a locked champion hides suggestions. Hovering a champion is a
         # pre-pick (ctx['hover']) and must not toggle the panel, which made the
@@ -502,11 +561,13 @@ class GuideInterface(SeraphineInterface):
         if seconds is None:
             index, focus = 0, "选人阶段 · 确认阵容，准备开局路线"
         else:
-            boundaries = (480, 900) if ctx["mode"] != "sr" else (900, 1800)
+            boundaries = (480, 900) if ctx["mode"] != "sr" else (1200, 1800)
             index = 0 if seconds < boundaries[0] else 1 if seconds < boundaries[1] else 2
             focus = ["前期 · 发育与换血", "中期 · 转线与资源", "后期 · 团战与推进"][index]
         phase = result["phases"][index]
         self.focus_text.setText('出装随已选强化调整；下方按彩、金、银查看搭配。' if ctx['mode'].startswith('mayhem') else phase["phase"] if seconds is not None else focus)
+        if not self.match_plan.isHidden():
+            self.focus_text.setText(focus if seconds is not None else "开局准备")
         self.phase_card.show_rows([(f"{i+1}. {text.split('；')[0]}", "；".join(text.split('；')[1:])) for i, text in enumerate(phase["actions"][:3])])
         if result["augments"]:
             self.extra_card.heading.setText("本轮海克斯建议")
@@ -588,7 +649,7 @@ class GuideInterface(SeraphineInterface):
 
     def load_sr_example(self):
         self.preview_context({"connected": True, "phase": "InProgress", "mode": "sr", "champion": "103", "role": 2,
-            "enemies": ["238", "99", "266"], "enemy_roles": {"238": 2}, "gold": 1800, "level": 11,
+            "allies": ["54", "64", "103", "222", "412"], "enemies": ["238", "99", "266", "104", "81"], "enemy_roles": {"238": 2}, "gold": 1800, "level": 11,
             "owned": ["1058", "1026"], "inventory_known": True, "game_time": 1104, "live": True})
 
     def load_mayhem_example(self):

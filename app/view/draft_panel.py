@@ -147,6 +147,8 @@ class DraftPanel(CardWidget):
         self._result_signature = None
         self._picked = None
         self.pick_heading.setVisible(True)
+        self.team_advice.show()
+        self.notes.show()
         self.body.hide()
         self.status.setText('进入峡谷选人后自动分析，无需导入数据')
         self.expand.hide()
@@ -166,6 +168,8 @@ class DraftPanel(CardWidget):
             return
         self._picked = picked
         self.pick_heading.setVisible(not picked)
+        self.team_advice.setVisible(not picked)
+        self.notes.setVisible(not picked)
         # Rows already compute their own visibility from result length; reapply
         # that decision so empty placeholder rows stay hidden when unhiding.
         self._apply_row_visibility()

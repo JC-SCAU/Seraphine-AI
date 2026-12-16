@@ -58,6 +58,7 @@ class GameContext:
     enemies: list = field(default_factory=list)
     enemy_roles: dict = field(default_factory=dict)
     allies: list = field(default_factory=list)
+    ally_roles: dict = field(default_factory=dict)
     gold: int | None = None
     level: int | None = None
     owned: list = field(default_factory=list)
@@ -128,6 +129,8 @@ class GameTracker:
             if assigned is not None:
                 ctx.role = assigned
             ctx.allies = [str(p["championId"]) for p in teams[own_team] if p.get("championId", 0) > 0]
+            ctx.ally_roles = {str(p["championId"]): position(p.get("selectedPosition") or p.get("position"))
+                              for p in teams[own_team] if p.get("championId", 0) > 0}
             ctx.enemies = [str(p["championId"]) for p in teams[1-own_team] if p.get("championId", 0) > 0]
             ctx.enemy_roles = {str(p["championId"]): position(p.get("selectedPosition") or p.get("position"))
                                for p in teams[1-own_team] if p.get("championId", 0) > 0}
@@ -151,6 +154,8 @@ class GameTracker:
             ctx.hover = not bool(player.get("championId"))
             ctx.role = position(player.get("assignedPosition"))
         ctx.allies = [str(p["championId"]) for p in session.get("myTeam", []) if p.get("championId", 0) > 0]
+        ctx.ally_roles = {str(p["championId"]): position(p.get("assignedPosition"))
+                          for p in session.get("myTeam", []) if p.get("championId", 0) > 0}
         ctx.enemies = [str(p["championId"]) for p in session.get("theirTeam", []) if p.get("championId", 0) > 0]
         ctx.enemy_roles = {str(p["championId"]): position(p.get("assignedPosition"))
                            for p in session.get("theirTeam", []) if p.get("championId", 0) > 0}
@@ -204,13 +209,14 @@ class GameTracker:
         ctx.owned = [str(item["itemID"]) for i, item in enumerate(own.get("items", []))
                      if item.get("itemID", 0) > 0 and item.get("slot", i) < 6]
         ctx.inventory_known = isinstance(own.get("items"), list)
-        ctx.enemies, ctx.enemy_roles, ctx.allies = [], {}, []
+        ctx.enemies, ctx.enemy_roles, ctx.allies, ctx.ally_roles = [], {}, [], {}
         for player in players:
             champion = self.champion_key(player)
             if not champion:
                 continue
             if player.get("team") == own.get("team"):
                 ctx.allies.append(champion)
+                ctx.ally_roles[champion] = position(player.get("position"))
             else:
                 ctx.enemies.append(champion)
                 ctx.enemy_roles[champion] = position(player.get("position"))

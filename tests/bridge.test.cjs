@@ -96,3 +96,19 @@ test('rejects incomplete datasets and more unknown champions than free roles',()
         assert.throws(()=>run({datasetPath,unknownAlly:['12','81','54','64','99','103']}),/超过剩余位置/);
     } finally {fs.rmSync(folder,{recursive:true});}
 });
+test('full roster scaling compares two curves and rejects incomplete teams',()=>{
+    const data=JSON.parse(fs.readFileSync(datasetPath,'utf8'));
+    const folder=fs.mkdtempSync(path.join(os.tmpdir(),'seraphine-scaling-'));
+    const fixture=path.join(folder,'full.json');
+    data.championData['900']=data.championData['12'];
+    data.championData['901']=data.championData['54'];
+    fs.writeFileSync(fixture,JSON.stringify(data));
+    const keys=Object.keys(data.championData);
+    const input={datasetPath:fixture,timingOnly:true,unknownAlly:keys.slice(0,5),unknownEnemy:keys.slice(5,10)};
+    const result=run(input);
+    assert.ok(result.scaling);
+    assert.equal(result.scaling.ally.length,5);
+    assert.deepEqual(result.scaling.enemy,run({...input,unknownAlly:input.unknownEnemy,unknownEnemy:input.unknownAlly}).scaling.ally);
+    assert.equal(run({...input,unknownEnemy:[]}).scaling,null);
+    fs.rmSync(folder,{recursive:true});
+});

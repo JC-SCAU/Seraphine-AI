@@ -540,6 +540,15 @@ function run(input) {
   if ([...ally.values()].some((key) => [...enemy.values()].includes(key)))
     throw new Error("\u53CC\u65B9\u82F1\u96C4\u91CD\u590D\uFF08\u4EC5\u652F\u6301\u53EC\u5524\u5E08\u5CE1\u8C37\u5E38\u89C4\u9009\u4EBA\uFF09");
   const config = { ignoreChampionWinrates: false, riskLevel: "medium", minGames: 100 };
+  if (input.timingOnly) {
+    const covered = [ally, enemy].every((team) => team.size === 5 && [...team].every(([role, key]) => {
+      const stats = full.championData[key]?.statsByRole[role];
+      return stats && stats.statsByTime.length >= 5 && stats.statsByTime.slice(0, 5).every((t) => t.games > 0);
+    }));
+    if (!covered) return { scaling: null };
+    const curve = (a, b) => analyzeDraftExtra(dataset, full, a, b, config).ratingByTime.map((t) => t.totalRating);
+    return { scaling: { ally: curve(ally, enemy), enemy: curve(enemy, ally) }, inferred };
+  }
   const unavailable = /* @__PURE__ */ new Set([
     ...(input.bans ?? []).map(String),
     ...(input.unavailable ?? []).map(String),
